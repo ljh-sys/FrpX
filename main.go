@@ -6,15 +6,14 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v2/pkg/options/linux"
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
 )
 
@@ -41,6 +40,9 @@ type Settings struct {
 var (
 	settings   Settings
 	settingsMu sync.RWMutex
+
+	dataDirOnce     sync.Once
+	resolvedDataDir string
 )
 
 const settingsFile = "frpx_settings.json"
@@ -58,7 +60,63 @@ localPort = 25565
 remotePort = 1000
 `
 
-func loadSettings() {
+// getDataDir returns the directory used for frpc, config and settings.
+// It prefers a portable "data" folder next to the executable. If that
+// location is not writable (for example when installed to /usr/bin or
+// Program Files), it falls back to the per-user config directory.
+func getDataDir() string {
+	dataDirOnce.Do(func() {
+		resolvedDataDir = resolveDataDir()
+	})
+	return resolvedDataDir
+}
+
+func resolveDataDir() string {
+	if dir := strings.TrimSpace(os.Getenv("FRPX_DATA_DIR")); dir != "" {
+		if err := os.MkdirAll(dir, 0755); err == nil {
+			return dir
+		}
+	}
+
+	if exePath, err := os.Executable(); err == nil {
+		if resolved, err := filepath.EvalSymlinks(exePath); err == nil {
+			exePath = resolved
+		}
+		portableDir := filepath.Join(filepath.Dir(exePath), "data")
+		if err := os.MkdirAll(portableDir, 0755); err == nil && isDirWritable(portableDir) {
+			return portableDir
+		}
+	}
+
+	base, err := os.UserConfigDir()
+	if err != nil || base == "" {
+		if home, homeErr := os.UserHomeDir(); homeErr == nil {
+			base = filepath.Join(home, ".config")
+		} else {
+			base = "."
+		}
+	}
+	fallbackDir := filepath.Join(base, "FrpX")
+	if err := os.MkdirAll(fallbackDir, 0755); err != nil {
+		// Last resort: current working directory.
+		fallbackDir = filepath.Join(".", "data")
+		_ = os.MkdirAll(fallbackDir, 0755)
+	}
+	return fallbackDir
+}
+
+func isDirWritable(dir string) bool {
+	f, err := os.CreateTemp(dir, ".frpx-write-test-*")
+	if err != nil {
+		return false
+	}
+	name := f.Name()
+	_ = f.Close()
+	_ = os.Remove(name)
+	return true
+}
+
+func loadSettings(dataDir string) {
 	settingsMu.Lock()
 	defer settingsMu.Unlock()
 
@@ -66,22 +124,25 @@ func loadSettings() {
 		CloseBehavior: "exit",
 	}
 
-	exePath, _ := os.Executable()
-	exeDir := filepath.Dir(exePath)
-	dataDir := filepath.Join(exeDir, "data")
-
 	data, err := os.ReadFile(filepath.Join(dataDir, settingsFile))
 	if err != nil {
 		return
 	}
-	json.Unmarshal(data, &settings)
+	_ = json.Unmarshal(data, &settings)
+	if settings.CloseBehavior == "" {
+		settings.CloseBehavior = "exit"
+	}
 }
 
-func saveSettingsFile() error {
-	exePath, _ := os.Executable()
-	exeDir := filepath.Dir(exePath)
-	dataDir := filepath.Join(exeDir, "data")
-	data, err := json.MarshalIndent(settings, "", "  ")
+func saveSettingsFile(dataDir string) error {
+	settingsMu.RLock()
+	snapshot := settings
+	settingsMu.RUnlock()
+
+	if err := os.MkdirAll(dataDir, 0755); err != nil {
+		return err
+	}
+	data, err := json.MarshalIndent(snapshot, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -94,9 +155,9 @@ func main() {
 	app := NewApp()
 
 	err := wails.Run(&options.App{
-		Title:  "FrpX",
-		Width:  720,
-		Height: 580,
+		Title:     "FrpX",
+		Width:     720,
+		Height:    580,
 		MinWidth:  720,
 		MinHeight: 580,
 		AssetServer: &assetserver.Options{
@@ -111,36 +172,16 @@ func main() {
 			WebviewIsTransparent: false,
 			WindowIsTranslucent:  false,
 		},
+		Linux: &linux.Options{
+			ProgramName:      "FrpX",
+			WebviewGpuPolicy: linux.WebviewGpuPolicyNever,
+		},
 	})
 
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}
-}
-
-// ── Registry Helpers ──
-
-func enableAutoStart(exePath string) {
-	cmd := exec.Command("reg", "add",
-		`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`,
-		"/v", "FrpX",
-		"/t", "REG_SZ",
-		"/d", fmt.Sprintf(`"%s"`, exePath),
-		"/f",
-	)
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	cmd.Run()
-}
-
-func disableAutoStart() {
-	cmd := exec.Command("reg", "delete",
-		`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`,
-		"/v", "FrpX",
-		"/f",
-	)
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	cmd.Run()
 }
 
 // ── Helpers ──

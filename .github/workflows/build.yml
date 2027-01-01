@@ -1,0 +1,77 @@
+name: Build
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows amd64
+            os: windows-latest
+            output: FrpX-windows-amd64.exe
+            tags: desktop,production
+            ldflags: -s -w -H windowsgui
+            cgo: "0"
+            deps: ""
+          - name: Linux amd64 (WebKitGTK 4.0)
+            os: ubuntu-22.04
+            output: FrpX-linux-amd64
+            tags: desktop,production
+            ldflags: -s -w
+            cgo: "1"
+            deps: libgtk-3-dev libwebkit2gtk-4.0-dev
+          - name: Linux amd64 (WebKitGTK 4.1)
+            os: ubuntu-24.04
+            output: FrpX-linux-amd64-webkit41
+            tags: desktop,production,webkit2_41
+            ldflags: -s -w
+            cgo: "1"
+            deps: libgtk-3-dev libwebkit2gtk-4.1-dev
+          - name: Linux arm64 (WebKitGTK 4.1)
+            os: ubuntu-24.04-arm
+            output: FrpX-linux-arm64-webkit41
+            tags: desktop,production,webkit2_41
+            ldflags: -s -w
+            cgo: "1"
+            deps: libgtk-3-dev libwebkit2gtk-4.1-dev
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ${{ matrix.deps }}
+
+      - name: Build
+        shell: bash
+        env:
+          CGO_ENABLED: ${{ matrix.cgo }}
+        run: |
+          mkdir -p dist
+          go build -tags "${{ matrix.tags }}" -ldflags "${{ matrix.ldflags }}" -o "dist/${{ matrix.output }}" .
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.output }}
+          path: dist/${{ matrix.output }}
+          if-no-files-found: error

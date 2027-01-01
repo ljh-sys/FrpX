@@ -1,0 +1,4 @@
+build/bin/
+data/
+*.tmp
+.DS_Store

@@ -22,10 +22,8 @@ func NewApp() *App {
 // startup is called when the frontend is ready.
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
-	exePath, _ := os.Executable()
-	exeDir := filepath.Dir(exePath)
-	a.dataDir = filepath.Join(exeDir, "data")
-	os.MkdirAll(a.dataDir, 0755)
+	a.dataDir = getDataDir()
+	_ = os.MkdirAll(a.dataDir, 0755)
 
 	// Init frpc
 	a.frpc = NewFrpc(a.dataDir)
@@ -33,11 +31,11 @@ func (a *App) startup(ctx context.Context) {
 	// Ensure default config
 	cfgPath := filepath.Join(a.dataDir, "frpc.toml")
 	if _, err := os.Stat(cfgPath); os.IsNotExist(err) {
-		os.WriteFile(cfgPath, []byte(defaultConfig), 0644)
+		_ = os.WriteFile(cfgPath, []byte(defaultConfig), 0644)
 	}
 
 	// Load settings
-	loadSettings()
+	loadSettings(a.dataDir)
 
 	// Auto-start frpc if configured
 	if settings.AutoStartFrpc {
@@ -129,7 +127,7 @@ func (a *App) GetVersions() map[string]interface{} {
 	var versionItems []map[string]interface{}
 
 	for _, rel := range releases {
-		asset, ok := FindWinAmd64Asset(rel)
+		asset, ok := FindPlatformAsset(rel)
 		if !ok {
 			continue
 		}
@@ -146,6 +144,7 @@ func (a *App) GetVersions() map[string]interface{} {
 	return map[string]interface{}{
 		"latest":   latest,
 		"current":  current,
+		"platform": CurrentPlatform(),
 		"versions": versionItems,
 	}
 }
@@ -159,17 +158,17 @@ func (a *App) DownloadVersion(tag, url string) map[string]interface{} {
 	return map[string]interface{}{"ok": true}
 }
 
-// HasFrpc checks if frpc.exe exists.
+// HasFrpc checks if the frpc binary exists.
 func (a *App) HasFrpc() map[string]interface{} {
-	_, err := os.Stat(filepath.Join(a.dataDir, "frpc.exe"))
+	_, err := os.Stat(filepath.Join(a.dataDir, frpcBinaryName))
 	return map[string]interface{}{"exists": err == nil}
 }
 
-// UninstallFrpc removes frpc.exe and version marker.
+// UninstallFrpc removes the frpc binary and version marker.
 func (a *App) UninstallFrpc() map[string]interface{} {
 	a.frpc.Stop()
-	os.Remove(filepath.Join(a.dataDir, "frpc.exe"))
-	os.Remove(filepath.Join(a.dataDir, "frpc.version"))
+	_ = os.Remove(filepath.Join(a.dataDir, frpcBinaryName))
+	_ = os.Remove(filepath.Join(a.dataDir, "frpc.version"))
 	return map[string]interface{}{"ok": true}
 }
 
@@ -201,16 +200,21 @@ func (a *App) SaveSettings(s Settings) map[string]interface{} {
 	settings = s
 	settingsMu.Unlock()
 
-	if err := saveSettingsFile(); err != nil {
+	if err := saveSettingsFile(a.dataDir); err != nil {
 		return map[string]interface{}{"ok": false, "error": err.Error()}
 	}
 
-	// Apply autostart registry
-	exePath, _ := os.Executable()
-	if s.Autostart {
-		enableAutoStart(exePath)
-	} else {
-		disableAutoStart()
+	// Apply OS autostart integration
+	if exePath, err := os.Executable(); err == nil {
+		var autoErr error
+		if s.Autostart {
+			autoErr = enableAutoStart(exePath)
+		} else {
+			autoErr = disableAutoStart()
+		}
+		if autoErr != nil {
+			fmt.Fprintf(os.Stderr, "update autostart failed: %v\n", autoErr)
+		}
 	}
 
 	return map[string]interface{}{"ok": true}

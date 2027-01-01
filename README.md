@@ -8,6 +8,7 @@
 [![Wails](https://img.shields.io/badge/Wails-v2-DF0000?style=flat-square&logo=wails)](https://wails.io)
 [![License](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
 [![Windows](https://img.shields.io/badge/Windows-10%2F11-0078D4?style=flat-square&logo=windows)](https://www.microsoft.com/windows)
+[![Linux](https://img.shields.io/badge/Linux-x86__64%20%2F%20arm64-FCC624?style=flat-square&logo=linux&logoColor=black)](https://kernel.org/)
 
 [下载安装](#download) &nbsp;|&nbsp; [快速开始](#quick-start) &nbsp;|&nbsp; [特性](#features) &nbsp;|&nbsp; [界面预览](#screenshots) &nbsp;|&nbsp; [架构](#architecture) &nbsp;|&nbsp; [常见问题](#faq)
 
@@ -21,18 +22,19 @@
 
 每次用命令行启动 frpc 都要重复几件事：找到配置、改参数、切回终端、看日志。也试过其他图形客户端，但大多把 TOML 配置拆成几十个表单字段，改一个不常用的选项还得等作者适配。
 
-FrpX 选择另一条路：保留 TOML 原文直接编辑，把下载 frpc、启停进程和实时日志放在同一个窗口里。可执行文件单文件免安装，所有运行时文件都在同目录 `data/` 下，拷到 U 盘就能用。
+FrpX 选择另一条路：保留 TOML 原文直接编辑，把下载 frpc、启停进程和实时日志放在同一个窗口里。可执行文件单文件免安装，运行时文件优先放在同目录 `data/` 下，拷到 U 盘就能用；在 Windows 与 Linux 桌面环境中均可运行。
 
 <a name="features"></a>
 
 ## 特性
 
-- **一键启停**：主页按钮控制 frpc，显示运行状态与当前服务器地址；启动前会自动清理残留的 `frpc.exe` 进程。
+- **跨平台**：同时支持 Windows 10/11 与 Linux（x86_64、arm64，兼容 WebKitGTK 4.0 / 4.1 两代桌面环境）。
+- **一键启停**：主页按钮控制 frpc，显示运行状态与当前服务器地址；启动前会自动清理残留的 frpc 进程。
 - **直接编辑 TOML**：内置 CodeMirror 编辑器，支持 TOML 语法高亮，保存即写入 `data/frpc.toml`。
-- **多版本管理**：从 GitHub 获取 frp 最近 10 个发行版，筛选 Windows amd64 压缩包，一键下载并解压出 `frpc.exe`，记录当前版本。
-- **代理自动回退**：下载与查询版本时按「环境变量代理 → Windows 注册表系统代理 → 直连」顺序尝试，国内外网络环境均可用。
+- **多版本管理**：从 GitHub 获取 frp 最近 10 个发行版，按当前系统与 CPU 架构自动选择对应压缩包（Windows `.zip` / Linux `.tar.gz`），一键下载并解压出 `frpc.exe` 或 `frpc`，记录当前版本。
+- **代理自动回退**：下载与查询版本时按「环境变量代理 → 系统代理（Windows 注册表 / Linux GNOME gsettings）→ 直连」顺序尝试，国内外网络环境均可用。
 - **实时日志**：同时捕获 frpc 的 stdout 与 stderr，过滤 ANSI 颜色码，按级别着色，保留最近 500 行；采用增量拉取，不在前端全量刷新。
-- **常用设置**：支持关闭窗口行为（直接退出 / 最小化到托盘）、开机自启（写入当前用户注册表 Run 项）、启动 FrpX 时自动拉起 frpc。
+- **常用设置**：支持关闭窗口行为（直接退出 / 最小化到托盘）、开机自启（Windows 写入当前用户注册表 Run 项，Linux 写入 XDG autostart `.desktop` 文件）、启动 FrpX 时自动拉起 frpc。
 
 <a name="screenshots"></a>
 
@@ -52,23 +54,61 @@ FrpX 选择另一条路：保留 TOML 原文直接编辑，把下载 frpc、启�
 
 ### 环境要求
 
+**Windows**
+
 - Windows 10 / 11（依赖系统自带 WebView2）
 - 无需安装 Go、Node.js 等开发环境
 
+**Linux**
+
+- 支持 GTK 3 与 WebKit2GTK 的桌面环境（X11 / Wayland 均可）
+- 根据系统选择对应的构建版本：
+
+| 发行版示例 | 推荐构建 | 运行时依赖 |
+| --- | --- | --- |
+| Ubuntu 22.04 / Debian 12 / 旧版 Fedora | `FrpX-linux-amd64`（WebKitGTK 4.0） | `libgtk-3-0`、`libwebkit2gtk-4.0-37` |
+| Ubuntu 24.04+ / Debian 13+ / Fedora 40+ | `FrpX-linux-amd64-webkit41`（WebKitGTK 4.1） | `libgtk-3-0`、`libwebkit2gtk-4.1-0` |
+| Ubuntu 24.04 arm64+ / Debian 13 arm64+ | `FrpX-linux-arm64-webkit41`（WebKitGTK 4.1） | `libgtk-3-0`、`libwebkit2gtk-4.1-0` |
+
+常见发行版安装依赖：
+
+```bash
+# Ubuntu 22.04 / Debian 12（WebKitGTK 4.0）
+sudo apt update && sudo apt install -y libgtk-3-0 libwebkit2gtk-4.0-37
+
+# Ubuntu 24.04+ / Debian 13+（WebKitGTK 4.1）
+sudo apt update && sudo apt install -y libgtk-3-0 libwebkit2gtk-4.1-0
+
+# Fedora 40+
+sudo dnf install -y gtk3 webkit2gtk4.1
+
+# Arch Linux / Manjaro
+sudo pacman -S --needed gtk3 webkit2gtk-4.1
+```
+
 ### 使用步骤
 
-1. 到 [Releases](https://github.com/ljh-sys/FrpX/releases) 页面下载最新版 `FrpX.exe`，放到任意目录（U 盘也可）。
-2. 双击运行。首次启动会在同目录生成 `data/` 和默认配置 `data/frpc.toml`。
-3. 进入「版本」页下载一个 frpc，进入「配置」页填写服务器信息，回到主页点击启动。
+1. 到 [Releases](https://github.com/ljh-sys/FrpX/releases) 页面或 CI 构建产物下载适合当前系统的文件。
+2. Windows 双击 `FrpX-windows-amd64.exe`；Linux 执行 `chmod +x FrpX-linux-*` 后双击或在终端运行。
+3. 首次启动会生成 `data/` 目录和默认配置 `data/frpc.toml`（若程序所在目录不可写，则自动改用用户配置目录，见下表）。
+4. 进入「版本」页下载一个 frpc，进入「配置」页填写服务器信息，回到主页点击启动。
 
 ### 运行时文件
 
 | 路径 | 说明 |
 | --- | --- |
-| `data/frpc.exe` | 已下载的 frpc 二进制，切换版本时会被替换 |
+| `data/frpc.exe` / `data/frpc` | 已下载的 frpc 二进制（Windows 为 `frpc.exe`，Linux 为 `frpc`），切换版本时会被替换 |
 | `data/frpc.toml` | frpc 客户端配置，缺失时自动生成默认模板 |
 | `data/frpx_settings.json` | FrpX 自身设置（关闭行为、自启等） |
 | `data/frpc.version` | 当前 frpc 版本号标记 |
+
+`data/` 目录解析顺序：
+
+1. 环境变量 `FRPX_DATA_DIR` 指定的目录（便于自定义或调试）。
+2. 可执行文件同级的 `data/` 目录（便携模式）。
+3. 若程序目录不可写（如安装在 `/usr/bin`、`/opt` 或 `Program Files`），自动回退到用户配置目录：
+   - Linux：`$XDG_CONFIG_HOME/FrpX`，默认 `~/.config/FrpX`
+   - Windows：`%AppData%\FrpX`
 
 <a name="quick-start"></a>
 
@@ -102,6 +142,7 @@ remotePort = 6000
 | 配置方式 | 直接编辑 TOML | 每个字段对应一个表单项 |
 | 新增 frp 特性 | 写入 TOML 即可使用 | 需要等待客户端适配 |
 | 分发形式 | 单文件，约 11 MB | 通常带安装包，体积更大 |
+| 支持平台 | Windows / Linux | 视实现而定 |
 | 适合人群 | 看得懂 TOML，希望怎么配就怎么配 | 完全不想接触配置文件 |
 
 简而言之：如果你觉得「表单还不如直接写文件」，FrpX 就是为此设计的。
@@ -111,16 +152,18 @@ remotePort = 6000
 ## 架构
 
 ```text
-FrpX.exe（Go + Wails v2 + WebView2）
+FrpX（Go + Wails v2 + WebView2 / WebKitGTK）
 ├── Go 后端
-│   ├── main.go      窗口、设置读写、注册表自启
-│   ├── app.go       暴露给前端的绑定方法
-│   ├── frpc.go      frpc 子进程管理与日志环形缓冲
-│   └── update.go    GitHub Releases 查询、代理探测、下载解压
+│   ├── main.go             窗口、数据目录解析、设置读写
+│   ├── platform_windows.go Windows 进程管理、注册表代理与自启
+│   ├── platform_linux.go   Linux /proc 进程清理、XDG 自启、GNOME 代理
+│   ├── app.go              暴露给前端的绑定方法
+│   ├── frpc.go             frpc 子进程管理与日志环形缓冲
+│   └── update.go           GitHub Releases 查询、代理探测、zip / tar.gz 解压
 └── 前端（go:embed 打进可执行文件）
-    ├── index.html   五个页面骨架
-    ├── app.js       页面逻辑、轮询与 Wails 绑定调用
-    └── style.css    Material 风格界面
+    ├── index.html          五个页面骨架
+    ├── app.js              页面逻辑、轮询与 Wails 绑定调用
+    └── style.css           Material 风格界面
 ```
 
 前端通过 `window.go.main.App.<Method>()` 直接调用 Go 方法，不需要额外的 HTTP 服务。
@@ -128,12 +171,16 @@ FrpX.exe（Go + Wails v2 + WebView2）
 ### 仓库结构
 
 ```text
-frontend/    前端页面与交互逻辑
-docs/        界面截图
-app.go       Wails 绑定与配置读写
-frpc.go      frpc 进程与日志
-update.go    frp 版本查询与下载
-main.go      入口、窗口与系统设置
+frontend/                 前端页面与交互逻辑
+docs/                     界面截图
+.github/workflows/        多平台 CI 构建设置
+app.go                    Wails 绑定与配置读写
+frpc.go                   frpc 进程与日志
+update.go                 frp 版本查询、下载与解压
+main.go                   入口、窗口与数据目录
+platform_windows.go       Windows 平台适配
+platform_linux.go         Linux 平台适配
+update_test.go            平台资源筛选与解压测试
 ```
 
 <a name="build"></a>
@@ -143,46 +190,87 @@ main.go      入口、窗口与系统设置
 ### 前置依赖
 
 - Go 1.25+
-- [Wails CLI v2](https://wails.io/docs/gettingstarted/installation)
-- GCC（MSYS2 mingw64）
-- 系统 WebView2
+- **Windows**：Windows 10/11，无需额外 C 编译器（`CGO_ENABLED=0` 即可构建）；如使用 Wails CLI，需安装 GCC 与 WebView2
+- **Linux**：`libgtk-3-dev` 以及对应版本的 WebKitGTK 开发包：
+  - WebKitGTK 4.0：`libwebkit2gtk-4.0-dev`
+  - WebKitGTK 4.1：`libwebkit2gtk-4.1-dev`
+
+```bash
+# Ubuntu 22.04 / Debian 12（WebKitGTK 4.0）
+sudo apt install -y libgtk-3-dev libwebkit2gtk-4.0-dev
+
+# Ubuntu 24.04+ / Debian 13+（WebKitGTK 4.1）
+sudo apt install -y libgtk-3-dev libwebkit2gtk-4.1-dev
+```
 
 ### 编译
 
+**Windows**
+
 ```powershell
-$env:CGO_ENABLED = 1
-
-# 直接构建
-wails build
-
-# 或带上体积优化参数
-wails build -ldflags "-s -w -H windowsgui"
+$env:CGO_ENABLED = "0"
+go build -tags "desktop,production" -ldflags "-s -w -H windowsgui" -o FrpX.exe .
 ```
 
-产物位于 `build/bin/FrpX.exe`。如需开发调试，使用 `wails dev` 可获得前端热重载。必须使用 `wails build`（会带上 `desktop,production` 构建标签），直接 `go build` 会因缺少 Wails 生成代码而失败。
+**Linux（WebKitGTK 4.0，适用于 Ubuntu 22.04 / Debian 12 等旧发行版）**
+
+```bash
+CGO_ENABLED=1 go build -tags "desktop,production" -ldflags "-s -w" -o FrpX .
+```
+
+**Linux（WebKitGTK 4.1，适用于 Ubuntu 24.04+ / Debian 13+ / Fedora 40+ / Arch）**
+
+```bash
+CGO_ENABLED=1 go build -tags "desktop,production,webkit2_41" -ldflags "-s -w" -o FrpX .
+```
+
+产物位于当前目录 `FrpX.exe` 或 `FrpX`。也可以使用 Wails CLI 的 `wails build`（会自动带上 `desktop,production` 构建标签）；如需开发调试，使用 `wails dev` 可获得前端热重载。直接使用 `go build` 时必须手动保留 `-tags "desktop,production"`。
+
+### 多平台 CI 构建
+
+仓库内置 GitHub Actions 工作流 `.github/workflows/build.yml`，推送代码或打标签时自动构建并上传以下产物：
+
+| 产物 | 平台 | 说明 |
+| --- | --- | --- |
+| `FrpX-windows-amd64.exe` | Windows x64 | 单文件，依赖系统 WebView2 |
+| `FrpX-linux-amd64` | Linux x64 | 基于 Ubuntu 22.04 + WebKitGTK 4.0 构建 |
+| `FrpX-linux-amd64-webkit41` | Linux x64 | 基于 Ubuntu 24.04 + WebKitGTK 4.1 构建 |
+| `FrpX-linux-arm64-webkit41` | Linux arm64 | 基于 Ubuntu 24.04 arm64 + WebKitGTK 4.1 构建 |
 
 <a name="faq"></a>
 
 ## 常见问题
 
 <details>
-<summary><strong>frpc.exe 被杀毒软件拦截</strong></summary>
+<summary><strong>frpc 被杀毒软件拦截</strong></summary>
 
-frp 属于内网穿透 / 反向代理工具，部分杀毒软件会误报。将 FrpX 所在目录加入 Windows Defender 排除项即可。
+frp 属于内网穿透 / 反向代理工具，部分杀毒软件会误报。将 FrpX 所在目录加入 Windows Defender 排除项即可。Linux 上请确保 `data/frpc` 具有可执行权限（程序会自动设置）。
+
+</details>
+
+<details>
+<summary><strong>Linux 启动失败或提示缺少 WebKitGTK</strong></summary>
+
+确认安装了与构建版本匹配的 WebKitGTK：
+
+- `FrpX-linux-amd64` 需要 `libwebkit2gtk-4.0`
+- `FrpX-linux-amd64-webkit41` / `FrpX-linux-arm64-webkit41` 需要 `libwebkit2gtk-4.1`
+
+可用 `ldd FrpX | grep -i webkit` 检查缺失的库。若界面黑屏或白屏，可尝试设置 `WEBKIT_DISABLE_DMABUF_RENDERER=1` 或 `WEBKIT_DISABLE_COMPOSITING_MODE=1` 后启动；FrpX 默认已关闭 WebView 硬件加速以兼容更多 Linux 显卡与虚拟机环境。
 
 </details>
 
 <details>
 <summary><strong>任务栏或资源管理器图标没有更新</strong></summary>
 
-Windows 按路径缓存图标。执行 `ie4uinit -ClearIconCache` 刷新缓存，或取消固定后重新固定，仍不生效时重启资源管理器。
+Windows 按路径缓存图标。执行 `ie4uinit -ClearIconCache` 刷新缓存，或取消固定后重新固定，仍不生效时重启资源管理器。Linux 桌面图标缓存可在注销或重启桌面环境后刷新。
 
 </details>
 
 <details>
 <summary><strong>「版本」页获取失败</strong></summary>
 
-先检查网络和代理。FrpX 会按「环境变量 → 注册表系统代理 → 直连」的顺序尝试访问 GitHub，两者都失败才会报错。也可以在浏览器中确认能否正常打开 GitHub Releases 页面。
+先检查网络和代理。FrpX 会按「环境变量代理 → 系统代理（Windows 注册表 / Linux GNOME gsettings）→ 直连」的顺序尝试访问 GitHub，全部失败才会报错。也可以在浏览器中确认能否正常打开 GitHub Releases 页面。
 
 </details>
 
@@ -194,9 +282,19 @@ Windows 按路径缓存图标。执行 `ie4uinit -ClearIconCache` 刷新缓存�
 </details>
 
 <details>
+<summary><strong>Linux 开机自启写到了哪里？</strong></summary>
+
+Linux 下会在 `~/.config/autostart/frpx.desktop`（遵循 `$XDG_CONFIG_HOME`）创建或删除桌面自启项，适用于 GNOME、KDE、XFCE 等遵循 XDG Autostart 规范的桌面环境；无桌面环境的服务器或容器不会产生实际自启效果。
+
+</details>
+
+<details>
 <summary><strong>编译报错</strong></summary>
 
-确认已设置 `CGO_ENABLED=1` 并安装了 GCC；同时检查是否使用了 `wails build` 而不是 `go build`。Go 版本需要 1.25 或更高。
+确认 Go 版本为 1.25 或更高，并且：
+
+- Linux 构建需安装对应 WebKitGTK 开发包并设置 `CGO_ENABLED=1`，WebKitGTK 4.1 环境需加 `webkit2_41` 构建标签。
+- Windows 直接构建时设置 `CGO_ENABLED=0`，并保留 `desktop,production` 构建标签。
 
 </details>
 
@@ -215,5 +313,5 @@ Windows 按路径缓存图标。执行 `ie4uinit -ClearIconCache` 刷新缓存�
 ## 致谢
 
 - [frp](https://github.com/fatedier/frp)：高性能反向代理
-- [Wails](https://wails.io)：Go + WebView2 桌面应用框架
+- [Wails](https://wails.io)：Go + WebView2 / WebKitGTK 桌面应用框架
 - [CodeMirror](https://codemirror.net/)：代码编辑器

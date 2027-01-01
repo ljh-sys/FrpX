@@ -1,6 +1,6 @@
 {
   "name": "FrpX",
-  "outputfilename": "FrpX.exe",
+  "outputfilename": "FrpX",
   "frontend:install": "",
   "frontend:build": "",
   "author": {

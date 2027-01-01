@@ -1,8 +1,10 @@
 package main
 
 import (
+	"archive/tar"
 	"archive/zip"
 	"bytes"
+	"compress/gzip"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -10,11 +12,10 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -34,15 +35,21 @@ type Asset struct {
 	Size               int64  `json:"size"`
 }
 
-// newHTTPClient creates an HTTP client with optional proxy.
+// newHTTPClient creates an HTTP client with an optional fixed proxy.
+// A nil proxyURL forces a direct connection (environment proxy disabled).
 func newHTTPClient(timeout time.Duration, proxyURL *url.URL) *http.Client {
 	transport := &http.Transport{
-		Proxy: http.ProxyURL(proxyURL),
 		DialContext: (&net.Dialer{
 			Timeout:   10 * time.Second,
 			KeepAlive: 10 * time.Second,
 		}).DialContext,
 		TLSHandshakeTimeout: 10 * time.Second,
+	}
+	if proxyURL != nil {
+		transport.Proxy = http.ProxyURL(proxyURL)
+	} else {
+		// Explicitly disable environment proxies for the direct candidate.
+		transport.Proxy = func(*http.Request) (*url.URL, error) { return nil, nil }
 	}
 	return &http.Client{
 		Timeout:   timeout,
@@ -50,25 +57,60 @@ func newHTTPClient(timeout time.Duration, proxyURL *url.URL) *http.Client {
 	}
 }
 
-// checkNetwork tests if GitHub is reachable, returns best HTTP client.
-func checkNetwork() (*http.Client, error) {
-	// 1. Check proxy settings
-	proxyURL := getSystemProxy()
-	if proxyURL != nil {
-		client := newHTTPClient(10*time.Second, proxyURL)
-		if testConnection(client) {
-			return client, nil
+// getEnvProxy reads proxy settings from environment variables.
+func getEnvProxy() *url.URL {
+	for _, key := range []string{
+		"HTTPS_PROXY", "https_proxy",
+		"HTTP_PROXY", "http_proxy",
+		"ALL_PROXY", "all_proxy",
+	} {
+		if p := strings.TrimSpace(os.Getenv(key)); p != "" {
+			if !strings.Contains(p, "://") {
+				p = "http://" + p
+			}
+			if u, err := url.Parse(p); err == nil && u.Host != "" {
+				return u
+			}
+		}
+	}
+	return nil
+}
+
+// resolveClient tries environment proxy, OS proxy and direct connection,
+// returning a client with the requested timeout using the first working route.
+func resolveClient(timeout time.Duration) (*http.Client, error) {
+	var candidates []*url.URL
+	seen := map[string]bool{}
+
+	addCandidate := func(u *url.URL) {
+		if u == nil {
+			return
+		}
+		key := u.String()
+		if seen[key] {
+			return
+		}
+		seen[key] = true
+		candidates = append(candidates, u)
+	}
+
+	addCandidate(getEnvProxy())
+	addCandidate(getOSProxy())
+	candidates = append(candidates, nil) // direct connection
+
+	for _, proxyURL := range candidates {
+		testClient := newHTTPClient(8*time.Second, proxyURL)
+		if testConnection(testClient) {
+			return newHTTPClient(timeout, proxyURL), nil
 		}
 	}
 
-	// 2. Try direct connection
-	client := newHTTPClient(10*time.Second, nil)
-	if testConnection(client) {
-		return client, nil
-	}
-
-	// 3. Both failed
 	return nil, fmt.Errorf("网络连接失败，请检查网络或代理设置")
+}
+
+// checkNetwork tests connectivity and returns a client for API requests.
+func checkNetwork() (*http.Client, error) {
+	return resolveClient(30 * time.Second)
 }
 
 // testConnection quickly tests if frp releases page is reachable.
@@ -77,69 +119,9 @@ func testConnection(client *http.Client) bool {
 	if err != nil {
 		return false
 	}
-	resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+	_ = resp.Body.Close()
 	return resp.StatusCode == 200
-}
-
-// getSystemProxy reads the proxy from Windows registry and environment.
-func getSystemProxy() *url.URL {
-	// 1. Check HTTP_PROXY / HTTPS_PROXY environment variables first
-	if p := os.Getenv("HTTPS_PROXY"); p != "" {
-		if u, err := url.Parse(p); err == nil {
-			return u
-		}
-	}
-	if p := os.Getenv("HTTP_PROXY"); p != "" {
-		if u, err := url.Parse(p); err == nil {
-			return u
-		}
-	}
-
-	// 2. Read from Windows registry: HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings
-	val, err := readRegistryString(`Software\Microsoft\Windows\CurrentVersion\Internet Settings`, "ProxyServer")
-	if err == nil && val != "" {
-		// Could be "http=proxy:8080;https=proxy:8080" or just "proxy:8080"
-		val = strings.TrimSpace(val)
-		if !strings.Contains(val, "=") {
-			// Simple format: "host:port"
-			if u, err := url.Parse("http://" + val); err == nil {
-				return u
-			}
-		} else {
-			// Parse "https=host:port" part
-			for _, part := range strings.Split(val, ";") {
-				part = strings.TrimSpace(part)
-				if strings.HasPrefix(part, "https=") {
-					if u, err := url.Parse("http://" + strings.TrimPrefix(part, "https=")); err == nil {
-						return u
-					}
-				}
-			}
-		}
-	}
-
-	return nil
-}
-
-// readRegistryString reads a string value from Windows registry.
-func readRegistryString(keyPath, valueName string) (string, error) {
-	cmd := exec.Command("reg", "query", `HKCU\`+keyPath, "/v", valueName)
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		return "", err
-	}
-
-	for _, line := range strings.Split(string(out), "\n") {
-		line = strings.TrimSpace(line)
-		if strings.Contains(line, valueName) {
-			parts := strings.SplitN(line, "REG_SZ", 2)
-			if len(parts) == 2 {
-				return strings.TrimSpace(parts[1]), nil
-			}
-		}
-	}
-	return "", fmt.Errorf("not found")
 }
 
 // FetchReleases gets recent releases from GitHub.
@@ -151,7 +133,10 @@ func FetchReleases() ([]Release, error) {
 	}
 
 	apiURL := githubAPI + "?per_page=10"
-	req, _ := http.NewRequest("GET", apiURL, nil)
+	req, err := http.NewRequest("GET", apiURL, nil)
+	if err != nil {
+		return nil, err
+	}
 	req.Header.Set("Accept", "application/vnd.github.v3+json")
 	req.Header.Set("User-Agent", "FrpX/1.0")
 
@@ -196,83 +181,197 @@ func SetLocalVersion(exeDir, version string) error {
 	return os.WriteFile(filepath.Join(exeDir, "frpc.version"), []byte(version), 0644)
 }
 
-// DownloadAndExtract downloads a frp release zip and extracts frpc.exe.
+// DownloadAndExtract downloads an frp release archive and extracts the frpc
+// binary for the current platform (zip on Windows, tar.gz on Linux).
 func DownloadAndExtract(downloadURL, version, exeDir string) error {
 	// Check network first
-	client, err := checkNetwork()
+	client, err := resolveClient(2 * time.Minute)
 	if err != nil {
 		return err
 	}
 
-	resp, err := client.Get(downloadURL)
+	req, err := http.NewRequest("GET", downloadURL, nil)
+	if err != nil {
+		return fmt.Errorf("download failed: %w", err)
+	}
+	req.Header.Set("User-Agent", "FrpX/1.0")
+
+	resp, err := client.Do(req)
 	if err != nil {
 		return fmt.Errorf("download failed: %w", err)
 	}
 	defer resp.Body.Close()
 
-	zipData, err := io.ReadAll(io.LimitReader(resp.Body, 100*1024*1024))
-	if err != nil {
-		return fmt.Errorf("read zip failed: %w", err)
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("download failed: HTTP %d", resp.StatusCode)
 	}
 
-	zipReader, err := zip.NewReader(bytes.NewReader(zipData), int64(len(zipData)))
+	archiveData, err := io.ReadAll(io.LimitReader(resp.Body, 200*1024*1024))
+	if err != nil {
+		return fmt.Errorf("read archive failed: %w", err)
+	}
+	if len(archiveData) == 0 {
+		return fmt.Errorf("download failed: empty response")
+	}
+
+	lowerURL := strings.ToLower(downloadURL)
+	switch {
+	case strings.HasSuffix(lowerURL, ".zip"):
+		return extractFromZip(archiveData, exeDir, version)
+	case strings.HasSuffix(lowerURL, ".tar.gz"), strings.HasSuffix(lowerURL, ".tgz"):
+		return extractFromTarGz(archiveData, exeDir, version)
+	case len(archiveData) >= 4 && archiveData[0] == 'P' && archiveData[1] == 'K':
+		return extractFromZip(archiveData, exeDir, version)
+	case len(archiveData) >= 2 && archiveData[0] == 0x1f && archiveData[1] == 0x8b:
+		return extractFromTarGz(archiveData, exeDir, version)
+	default:
+		return fmt.Errorf("unsupported archive format")
+	}
+}
+
+func isFrpcBinaryName(name string) bool {
+	base := path.Base(name)
+	return base == "frpc" || base == "frpc.exe"
+}
+
+func extractFromZip(data []byte, exeDir, version string) error {
+	zipReader, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		return fmt.Errorf("zip open failed: %w", err)
 	}
 
-	// Find frpc.exe in the zip
+	// Find frpc binary in the zip
 	for _, f := range zipReader.File {
-		if strings.HasSuffix(f.Name, "frpc.exe") || strings.HasSuffix(f.Name, "frpc") {
-			return extractFrpc(f, exeDir, version)
+		if f.FileInfo().IsDir() || !isFrpcBinaryName(f.Name) {
+			continue
 		}
-	}
-
-	return fmt.Errorf("frpc.exe not found in release archive")
-}
-
-func extractFrpc(f *zip.File, exeDir, version string) error {
-	rc, err := f.Open()
-	if err != nil {
+		rc, err := f.Open()
+		if err != nil {
+			return err
+		}
+		err = writeFrpcBinary(rc, exeDir, version)
+		_ = rc.Close()
 		return err
 	}
-	defer rc.Close()
 
-	destPath := filepath.Join(exeDir, "frpc.exe")
+	return fmt.Errorf("frpc binary not found in release archive")
+}
+
+func extractFromTarGz(data []byte, exeDir, version string) error {
+	gzReader, err := gzip.NewReader(bytes.NewReader(data))
+	if err != nil {
+		return fmt.Errorf("gzip open failed: %w", err)
+	}
+	defer gzReader.Close()
+
+	tarReader := tar.NewReader(gzReader)
+	for {
+		header, err := tarReader.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return fmt.Errorf("tar read failed: %w", err)
+		}
+		if header.Typeflag != tar.TypeReg && header.Typeflag != tar.TypeRegA {
+			continue
+		}
+		if !isFrpcBinaryName(header.Name) {
+			continue
+		}
+		return writeFrpcBinary(tarReader, exeDir, version)
+	}
+
+	return fmt.Errorf("frpc binary not found in release archive")
+}
+
+func writeFrpcBinary(r io.Reader, exeDir, version string) error {
+	if err := os.MkdirAll(exeDir, 0755); err != nil {
+		return err
+	}
+
+	destPath := filepath.Join(exeDir, frpcBinaryName)
 	tmpPath := destPath + ".tmp"
 
 	// Always clean up .tmp file when done
 	defer os.Remove(tmpPath)
 
-	out, err := os.Create(tmpPath)
+	out, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0755)
 	if err != nil {
 		return err
 	}
-	defer out.Close()
-
-	if _, err := io.Copy(out, rc); err != nil {
+	if _, err := io.Copy(out, r); err != nil {
+		_ = out.Close()
 		return err
 	}
-	out.Close()
+	if err := out.Close(); err != nil {
+		return err
+	}
+	if err := ensureExecutable(tmpPath); err != nil {
+		return err
+	}
 
-	// Replace old frpc.exe
-	os.Remove(destPath)
+	// Replace old frpc binary
+	if err := os.Remove(destPath); err != nil && !os.IsNotExist(err) {
+		return err
+	}
 	if err := os.Rename(tmpPath, destPath); err != nil {
 		return err
 	}
 
 	// Write version marker
-	return os.WriteFile(filepath.Join(exeDir, "frpc.version"), []byte(version), 0644)
+	return SetLocalVersion(exeDir, version)
 }
 
-// FindWinAmd64Asset finds the Windows amd64 asset in a release.
-func FindWinAmd64Asset(release Release) (Asset, bool) {
-	for _, a := range release.Assets {
-		name := strings.ToLower(a.Name)
-		if strings.Contains(name, "windows") && strings.Contains(name, "amd64") && strings.HasSuffix(name, ".zip") {
-			return a, true
+// platformArchCandidates lists frp release architecture names for an arch.
+func platformArchCandidates(goarch string) []string {
+	switch goarch {
+	case "amd64":
+		return []string{"amd64"}
+	case "arm64":
+		return []string{"arm64"}
+	case "arm":
+		return []string{"arm", "arm_hf"}
+	case "386":
+		return []string{"386"}
+	case "riscv64":
+		return []string{"riscv64"}
+	case "loong64":
+		return []string{"loong64"}
+	case "mips64":
+		return []string{"mips64"}
+	case "mips64le":
+		return []string{"mips64le"}
+	case "mips":
+		return []string{"mips"}
+	case "mipsle":
+		return []string{"mipsle"}
+	default:
+		return []string{goarch}
+	}
+}
+
+func findAssetForPlatform(osName, goarch string, release Release) (Asset, bool) {
+	archiveExt := ".tar.gz"
+	if osName == "windows" {
+		archiveExt = ".zip"
+	}
+
+	for _, arch := range platformArchCandidates(goarch) {
+		marker := "_" + osName + "_" + arch + "."
+		for _, a := range release.Assets {
+			name := strings.ToLower(a.Name)
+			if strings.Contains(name, marker) && strings.HasSuffix(name, archiveExt) {
+				return a, true
+			}
 		}
 	}
 	return Asset{}, false
+}
+
+// FindPlatformAsset finds the frp release asset matching the current OS/arch.
+func FindPlatformAsset(release Release) (Asset, bool) {
+	return findAssetForPlatform(runtime.GOOS, runtime.GOARCH, release)
 }
 
 // CurrentPlatform returns a string like "windows_amd64".

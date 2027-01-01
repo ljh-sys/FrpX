@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"fmt"
 	"io"
 	"os"
@@ -8,19 +9,18 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
-// Frpc manages the frpc.exe child process.
+// Frpc manages the frpc child process.
 type Frpc struct {
 	mu       sync.Mutex
 	cmd      *exec.Cmd
+	done     chan struct{}
 	dataDir  string
 	running  bool
 	logs     []logEntry
 	logMu    sync.RWMutex
-	logWg    sync.WaitGroup
 	logIndex int64 // monotonically increasing
 }
 
@@ -40,13 +40,6 @@ func NewFrpc(dataDir string) *Frpc {
 	return &Frpc{dataDir: dataDir}
 }
 
-// killAllFrpc force-kills all frpc.exe processes on the system.
-func killAllFrpc() {
-	kill := exec.Command("taskkill", "/F", "/IM", "frpc.exe")
-	kill.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	kill.Run()
-}
-
 // Start kills all existing frpc processes, then launches a fresh one.
 func (f *Frpc) Start() error {
 	f.mu.Lock()
@@ -56,66 +49,91 @@ func (f *Frpc) Start() error {
 	killAllFrpc()
 	f.running = false
 	f.cmd = nil
+	f.done = nil
 
-	frpcPath := filepath.Join(f.dataDir, "frpc.exe")
+	frpcPath := filepath.Join(f.dataDir, frpcBinaryName)
 	cfgPath := filepath.Join(f.dataDir, "frpc.toml")
 
-	if _, err := os.Stat(frpcPath); os.IsNotExist(err) {
-		return fmt.Errorf("frpc.exe not found")
+	info, err := os.Stat(frpcPath)
+	if err != nil || info.IsDir() {
+		return fmt.Errorf("%s not found", frpcBinaryName)
+	}
+	if err := ensureExecutable(frpcPath); err != nil {
+		return fmt.Errorf("failed to make %s executable: %w", frpcBinaryName, err)
 	}
 
-	f.cmd = exec.Command(frpcPath, "-c", cfgPath)
-	f.cmd.Dir = f.dataDir
-	f.cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	cmd := exec.Command(frpcPath, "-c", cfgPath)
+	cmd.Dir = f.dataDir
+	configureProcess(cmd)
 
-	stdout, _ := f.cmd.StdoutPipe()
-	stderr, _ := f.cmd.StderrPipe()
+	stdoutR, stdoutW, err := os.Pipe()
+	if err != nil {
+		return fmt.Errorf("failed to create stdout pipe: %w", err)
+	}
+	stderrR, stderrW, err := os.Pipe()
+	if err != nil {
+		_ = stdoutR.Close()
+		_ = stdoutW.Close()
+		return fmt.Errorf("failed to create stderr pipe: %w", err)
+	}
 
-	if err := f.cmd.Start(); err != nil {
+	cmd.Stdout = stdoutW
+	cmd.Stderr = stderrW
+
+	if err := cmd.Start(); err != nil {
+		_ = stdoutR.Close()
+		_ = stdoutW.Close()
+		_ = stderrR.Close()
+		_ = stderrW.Close()
 		return fmt.Errorf("failed to start frpc: %w", err)
 	}
 
+	// Close parent copies of the write ends so readers see EOF on exit.
+	_ = stdoutW.Close()
+	_ = stderrW.Close()
+
+	done := make(chan struct{})
+	f.cmd = cmd
+	f.done = done
 	f.running = true
-	f.logWg.Add(2)
 
+	var logWg sync.WaitGroup
+	logWg.Add(2)
 	go func() {
-		defer f.logWg.Done()
-		f.readLog(stdout)
+		defer logWg.Done()
+		defer stdoutR.Close()
+		f.readLog(stdoutR)
 	}()
 	go func() {
-		defer f.logWg.Done()
-		f.readLog(stderr)
+		defer logWg.Done()
+		defer stderrR.Close()
+		f.readLog(stderrR)
 	}()
 
 	go func() {
-		f.cmd.Wait()
-		f.logWg.Wait()
+		_ = cmd.Wait()
+		logWg.Wait()
+
 		f.mu.Lock()
-		f.running = false
-		f.cmd = nil
+		if f.cmd == cmd {
+			f.running = false
+			f.cmd = nil
+			f.done = nil
+		}
 		f.mu.Unlock()
+		close(done)
 	}()
 
 	return nil
 }
 
 func (f *Frpc) readLog(r io.Reader) {
-	buf := make([]byte, 4096)
-	for {
-		n, err := r.Read(buf)
-		if n > 0 {
-			lines := strings.Split(string(buf[:n]), "\n")
-			for _, line := range lines {
-				// Strip ANSI escape codes
-				line = stripANSI(line)
-				line = strings.TrimSpace(line)
-				if line != "" {
-					f.addLog(line)
-				}
-			}
-		}
-		if err != nil {
-			break
+	scanner := bufio.NewScanner(r)
+	scanner.Buffer(make([]byte, 64*1024), 1024*1024)
+	for scanner.Scan() {
+		line := strings.TrimSpace(stripANSI(scanner.Text()))
+		if line != "" {
+			f.addLog(line)
 		}
 	}
 }
@@ -213,27 +231,35 @@ func detectLevel(text string) string {
 // Stop force-kills all frpc processes and waits for cleanup.
 func (f *Frpc) Stop() error {
 	f.mu.Lock()
-	defer f.mu.Unlock()
+	cmd := f.cmd
+	done := f.done
+	f.mu.Unlock()
 
-	// Kill all frpc processes
+	// Kill all frpc processes (including stale ones from previous runs)
 	killAllFrpc()
 
-	// Wait for our managed process to exit
-	if f.running && f.cmd != nil {
-		done := make(chan struct{})
-		go func() {
-			f.cmd.Wait()
-			close(done)
-		}()
+	// Wait for our managed process to exit and readers to drain.
+	if cmd != nil && done != nil {
 		select {
 		case <-done:
 		case <-time.After(3 * time.Second):
+			if cmd.Process != nil {
+				_ = cmd.Process.Kill()
+			}
+			select {
+			case <-done:
+			case <-time.After(time.Second):
+			}
 		}
-		f.logWg.Wait()
 	}
 
-	f.running = false
-	f.cmd = nil
+	f.mu.Lock()
+	if f.cmd == cmd {
+		f.running = false
+		f.cmd = nil
+		f.done = nil
+	}
+	f.mu.Unlock()
 	return nil
 }
 
