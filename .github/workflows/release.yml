@@ -103,7 +103,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p out
-          find src-tauri/target/release/bundle -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \) -exec cp {} out/ \;
+          find src-tauri/target/release/bundle -type f \( -name 'FrpX_*.deb' -o -name 'FrpX-*.rpm' -o -name 'FrpX_*.AppImage' \) -exec cp {} out/ \;
           bin="$(find src-tauri/target/release -maxdepth 1 -type f \( -name 'FrpX' -o -name 'frpx' \) | head -1)"
           if [[ -n "$bin" ]]; then cp "$bin" out/frpx; fi
           ls -lh out
