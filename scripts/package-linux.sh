@@ -44,7 +44,6 @@ esac
 
 [[ -f "$BINARY" ]] || { echo "Binary not found: $BINARY" >&2; exit 1; }
 [[ -n "$ARCH" && -n "$VERSION" && -n "$OUT" ]] || { usage >&2; exit 1; }
-TAG="${TAG:-v$VERSION}"
 
 case "$ARCH" in
   amd64|x86_64)
@@ -63,9 +62,19 @@ case "$ARCH" in
     ;;
 esac
 
-# Debian/RPM versions must not start with "v".
-DEB_VERSION="${VERSION#v}"
-RPM_VERSION="${VERSION#v}"
+VERSION="${VERSION#v}"
+TAG="${TAG:-v$VERSION}"
+if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
+  echo "Invalid semantic version: $VERSION (expected x.y.z, optionally with prerelease/build metadata)" >&2
+  exit 1
+fi
+if [[ "$TAG" != "v$VERSION" ]]; then
+  echo "Tag '$TAG' does not match version '$VERSION'" >&2
+  exit 1
+fi
+# Debian/RPM versions must not start with "v"; map SemVer prerelease hyphens to tildes.
+DEB_VERSION="${VERSION//-/\~}"
+RPM_VERSION="${VERSION//-/\~}"
 
 mkdir -p "$OUT"
 WORK="$(mktemp -d)"
@@ -76,7 +85,11 @@ stage_common() {
   install -Dm755 "$BINARY" "$stage/usr/bin/frpx"
   install -Dm644 "$ROOT/packaging/linux/frpx.desktop" \
     "$stage/usr/share/applications/frpx.desktop"
+  local release_date
+  release_date="$(date -u +%F)"
   install -Dm644 "$ROOT/packaging/linux/frpx.metainfo.xml" \
+    "$stage/usr/share/metainfo/com.github.ljh-sys.FrpX.metainfo.xml"
+  sed -i -E "s|<release version=\"[^\"]*\" date=\"[^\"]*\"/>|<release version=\"$VERSION\" date=\"$release_date\"/>|" \
     "$stage/usr/share/metainfo/com.github.ljh-sys.FrpX.metainfo.xml"
   for icon in "$ROOT"/assets/icons/*x*.png; do
     local size

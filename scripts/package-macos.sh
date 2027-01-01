@@ -39,8 +39,12 @@ done
 [[ "$(uname -s)" == "Darwin" ]] || { echo "package-macos.sh must run on macOS" >&2; exit 1; }
 [[ -f "$BINARY" ]] || { echo "Binary not found: $BINARY" >&2; exit 1; }
 [[ -n "$VERSION" && -n "$OUT" ]] || { usage >&2; exit 1; }
-TAG="${TAG:-v$VERSION}"
 VERSION="${VERSION#v}"
+TAG="${TAG:-v$VERSION}"
+if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "Invalid numeric version: $VERSION (expected x.y.z)" >&2
+  exit 1
+fi
 
 case "$ARCH" in
   universal)

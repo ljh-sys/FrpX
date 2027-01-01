@@ -21,24 +21,35 @@ jobs:
       tag: ${{ steps.version.outputs.tag }}
       version: ${{ steps.version.outputs.version }}
       numeric_version: ${{ steps.version.outputs.numeric_version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
       - id: version
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "${GITHUB_REF_TYPE}" == "tag" && "${GITHUB_REF_NAME}" == v* ]]; then
+          semver_regex='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
             tag="${GITHUB_REF_NAME}"
+            if [[ ! "$tag" =~ $semver_regex ]]; then
+              echo "::error::Release tag '$tag' is not a valid semantic version (expected vMAJOR.MINOR.PATCH, optionally with a prerelease suffix)." >&2
+              exit 1
+            fi
             raw="${tag#v}"
           else
             tag="v0.0.0-dev"
-            raw="0.0.0"
+            raw="0.0.0-dev"
           fi
-          version="${raw//-/\~}"
-          numeric_version="${raw%%-*}"
+          version="$raw"
+          numeric_version="${raw%%[-+]*}"
+          prerelease="false"
+          if [[ "$raw" == *-* ]]; then
+            prerelease="true"
+          fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "numeric_version=$numeric_version" >> "$GITHUB_OUTPUT"
-          echo "Release tag: $tag (package version: $version)"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+          echo "Release tag: $tag (package version: $version, numeric: $numeric_version, prerelease: $prerelease)"
 
   build-windows:
     name: Build Windows ${{ matrix.arch }}
@@ -304,6 +315,8 @@ jobs:
         if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v2
         with:
+          name: FrpX ${{ needs.prepare.outputs.tag }}
           files: release-assets/*
           generate_release_notes: true
+          prerelease: ${{ needs.prepare.outputs.prerelease }}
           fail_on_unmatched_files: true

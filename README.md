@@ -109,17 +109,17 @@ sudo pacman -S --needed gtk3 webkit2gtk-4.1
 
 ```bash
 # Debian / Ubuntu
-sudo apt install ./FrpX-v1.0.0-Linux-x86_64.deb
+sudo apt install ./FrpX-v1.2.0-Linux-x86_64.deb
 
 # Fedora / RHEL / openSUSE
-sudo dnf install ./FrpX-v1.0.0-Linux-x86_64.rpm
+sudo dnf install ./FrpX-v1.2.0-Linux-x86_64.rpm
 
 # AppImage（无需安装）
-chmod +x FrpX-v1.0.0-Linux-x86_64.AppImage
-./FrpX-v1.0.0-Linux-x86_64.AppImage
+chmod +x FrpX-v1.2.0-Linux-x86_64.AppImage
+./FrpX-v1.2.0-Linux-x86_64.AppImage
 
 # macOS（打开 dmg 后将 FrpX.app 拖入 Applications）
-open FrpX-v1.0.0-macOS.dmg
+open FrpX-v1.2.0-macOS.dmg
 # 首次运行若被 Gatekeeper 拦截，可移除隔离属性
 xattr -dr com.apple.quarantine /Applications/FrpX.app
 ```
@@ -302,7 +302,7 @@ lipo -create -output dist/FrpX dist/FrpX-amd64 dist/FrpX-arm64
 | `FrpX-linux-arm64-webkit41` | Linux arm64 | 基于 Ubuntu 22.04 arm64 + WebKitGTK 4.1 构建 |
 | `FrpX-macos-universal` | macOS 通用版 | 在 macOS 15 runner 上构建的 x86_64 + arm64 二进制 |
 
-- `.github/workflows/release.yml`：推送 `v*` 标签时自动构建安装包并发布 GitHub Release；也可以在 Actions 页面手动触发（仅生成工作流产物，不创建 Release）：
+- `.github/workflows/release.yml`：推送符合 SemVer 2.0 的 `v*` 标签（如 `v1.2.0`、`v1.3.0-rc.1`）时自动构建安装包并发布 GitHub Release，带预发布后缀的标签会标记为 prerelease；不规范的标签会被直接拒绝。也可以在 Actions 页面手动触发（仅生成工作流产物，不创建 Release）：
 
 | 平台 | 发布资产 |
 | --- | --- |
@@ -312,6 +312,23 @@ lipo -create -output dist/FrpX dist/FrpX-amd64 dist/FrpX-arm64
 | macOS | 通用版的 dmg、zip 与 tar.gz（内含 `FrpX.app`） |
 | 校验文件 | `SHA256SUMS.txt` |
 
+### 版本号规范
+
+版本号遵循 [Semantic Versioning 2.0](https://semver.org/)，标签统一使用 `vMAJOR.MINOR.PATCH` 前缀：
+
+- `MAJOR`：不兼容的改动或重大架构调整
+- `MINOR`：向后兼容的新功能，例如新增操作系统支持或安装包格式
+- `PATCH`：向后兼容的问题修复
+- 需要提前验证时可使用预发布后缀，如 `v1.3.0-rc.1`，发布时会自动标记为 prerelease
+
+`release.yml` 会在构建前校验标签格式，不符合 SemVer 的标签不会创建 Release。已发布版本的语义对应关系如下：
+
+| 版本 | 主要内容 |
+| --- | --- |
+| `v1.0.0` | 初始 Windows 桌面客户端 |
+| `v1.1.0` | 新增 Linux 跨平台支持与 Windows / Linux 安装包 |
+| `v1.2.0` | 新增 macOS 通用二进制支持与 dmg / zip / tar.gz 分发 |
+
 ### 本地打包
 
 在具备对应构建依赖的 Linux 环境中，可以对编译好的二进制直接打包：
@@ -319,19 +336,19 @@ lipo -create -output dist/FrpX dist/FrpX-amd64 dist/FrpX-arm64
 ```bash
 # Linux：deb + rpm + tar.gz
 scripts/package-linux.sh --binary dist/frpx --arch amd64 \
-  --version 1.0.0 --tag v1.0.0 --out release-assets
+  --version 1.2.0 --tag v1.2.0 --out release-assets
 
 # Linux：AppImage（首次运行会下载 linuxdeploy / appimagetool）
 scripts/build-appimage.sh --binary dist/frpx --arch amd64 \
-  --version 1.0.0 --tag v1.0.0 --out release-assets
+  --version 1.2.0 --tag v1.2.0 --out release-assets
 
 # Windows（需要 makensis 和 zip，可在 Linux 上交叉打包）
 scripts/package-windows.sh --binary dist/FrpX.exe --arch amd64 \
-  --version 1.0.0 --tag v1.0.0 --out release-assets
+  --version 1.2.0 --tag v1.2.0 --out release-assets
 
 # macOS（需在 macOS 上执行，生成 dmg / zip / tar.gz）
 scripts/package-macos.sh --binary dist/FrpX --arch universal \
-  --version 1.0.0 --tag v1.0.0 --out release-assets
+  --version 1.2.0 --tag v1.2.0 --out release-assets
 ```
 
 <a name="faq"></a>
