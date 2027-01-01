@@ -1,0 +1,49 @@
+/* CodeMirror 6 theme matching the legacy CodeMirror 5 "eclipse" look.
+   Sizing/fonts come from the existing `.editor-wrapper .CodeMirror` rule
+   in style.css (the editor root carries the `CodeMirror` class). */
+
+.editor-wrapper .cm-editor {
+    background: #ffffff;
+    color: #000000;
+}
+
+.editor-wrapper .cm-editor.cm-focused {
+    outline: none;
+}
+
+.editor-wrapper .cm-scroller {
+    font-family: inherit;
+    line-height: 1.6;
+}
+
+/* CM5 used 4px horizontal padding on lines; CM6 defaults to 2px/6px. */
+.editor-wrapper .cm-line {
+    padding: 0 4px;
+}
+
+.editor-wrapper .cm-gutters {
+    background-color: #f7f7f7;
+    border-right: 1px solid #ddd;
+    color: #999;
+}
+
+.editor-wrapper .cm-lineNumbers .cm-gutterElement {
+    padding: 0 3px 0 5px;
+    /* CM5 forces content-box and sizes the column 1px wider than the
+       raw min-width (29px for 1-2 digit line numbers). */
+    box-sizing: content-box;
+    min-width: 21px;
+}
+
+.editor-wrapper .cm-cursor,
+.editor-wrapper .cm-dropCursor {
+    border-left-color: #000;
+}
+
+.editor-wrapper .cm-selectionBackground {
+    background: #d9d9d9;
+}
+
+.editor-wrapper .cm-editor.cm-focused .cm-selectionBackground {
+    background: #d7d4f0;
+}

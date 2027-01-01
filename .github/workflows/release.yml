@@ -31,7 +31,7 @@ jobs:
           if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
             tag="${GITHUB_REF_NAME}"
             if [[ ! "$tag" =~ $semver_regex ]]; then
-              echo "::error::Release tag '$tag' is not a valid semantic version (expected vMAJOR.MINOR.PATCH, optionally with a prerelease suffix)." >&2
+              echo "::error::Release tag '$tag' is not a valid semantic version." >&2
               exit 1
             fi
             raw="${tag#v}"
@@ -42,132 +42,14 @@ jobs:
           version="$raw"
           numeric_version="${raw%%[-+]*}"
           prerelease="false"
-          if [[ "$raw" == *-* ]]; then
-            prerelease="true"
-          fi
+          if [[ "$raw" == *-* ]]; then prerelease="true"; fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "numeric_version=$numeric_version" >> "$GITHUB_OUTPUT"
           echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
-          echo "Release tag: $tag (package version: $version, numeric: $numeric_version, prerelease: $prerelease)"
-
-  build-windows:
-    name: Build Windows ${{ matrix.arch }}
-    needs: prepare
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        arch: [amd64, arm64]
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-          cache: true
-
-      - name: Build executable
-        env:
-          GOOS: windows
-          GOARCH: ${{ matrix.arch }}
-          CGO_ENABLED: "0"
-        run: |
-          mkdir -p dist
-          go build -tags "desktop,production" -ldflags "-s -w -H windowsgui" -o dist/FrpX.exe .
-
-      - name: Upload executable
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-windows-${{ matrix.arch }}
-          path: dist/FrpX.exe
-          if-no-files-found: error
-
-  package-windows:
-    name: Package Windows
-    needs: [prepare, build-windows]
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Download executables
-        uses: actions/download-artifact@v4
-        with:
-          pattern: build-windows-*
-          path: inbox
-
-      - name: Install NSIS and zip
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends nsis zip
-
-      - name: Build installer and portable zip
-        run: |
-          set -euo pipefail
-          scripts/package-windows.sh \
-            --binary inbox/build-windows-amd64/FrpX.exe \
-            --arch amd64 \
-            --version "${{ needs.prepare.outputs.numeric_version }}" \
-            --tag "${{ needs.prepare.outputs.tag }}" \
-            --out release-assets
-          scripts/package-windows.sh \
-            --binary inbox/build-windows-arm64/FrpX.exe \
-            --arch arm64 \
-            --version "${{ needs.prepare.outputs.numeric_version }}" \
-            --tag "${{ needs.prepare.outputs.tag }}" \
-            --out release-assets
-
-      - name: Upload Windows release assets
-        uses: actions/upload-artifact@v4
-        with:
-          name: release-windows
-          path: release-assets/*
-          if-no-files-found: error
-
-  build-macos:
-    name: Build & package macOS (universal)
-    needs: prepare
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-          cache: true
-
-      - name: Build universal binary
-        env:
-          CGO_ENABLED: "1"
-          CGO_CFLAGS: "-mmacosx-version-min=11.0"
-          CGO_LDFLAGS: "-framework UniformTypeIdentifiers -mmacosx-version-min=11.0"
-        run: |
-          set -euo pipefail
-          mkdir -p dist
-          GOOS=darwin GOARCH=arm64 go build -tags "desktop,production" -ldflags "-s -w" -o dist/FrpX-arm64 .
-          GOOS=darwin GOARCH=amd64 go build -tags "desktop,production" -ldflags "-s -w" -o dist/FrpX-amd64 .
-          lipo -create -output dist/FrpX dist/FrpX-amd64 dist/FrpX-arm64
-          lipo -info dist/FrpX
-
-      - name: Package macOS assets
-        run: |
-          set -euo pipefail
-          scripts/package-macos.sh \
-            --binary dist/FrpX \
-            --arch universal \
-            --version "${{ needs.prepare.outputs.numeric_version }}" \
-            --tag "${{ needs.prepare.outputs.tag }}" \
-            --out release-assets
-
-      - name: Upload macOS release assets
-        uses: actions/upload-artifact@v4
-        with:
-          name: release-macos
-          path: release-assets/*
-          if-no-files-found: error
 
   build-linux:
-    name: Build & package Linux ${{ matrix.arch }}
+    name: Release Linux ${{ matrix.arch }}
     needs: prepare
     runs-on: ${{ matrix.os }}
     strategy:
@@ -176,141 +58,201 @@ jobs:
         include:
           - arch: amd64
             os: ubuntu-22.04
+            file_arch: x86_64
           - arch: arm64
             os: ubuntu-22.04-arm
+            file_arch: arm64
     steps:
       - uses: actions/checkout@v4
-
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-          cache: true
-
       - name: Install Linux dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential \
-            pkg-config \
-            libgtk-3-dev \
-            libwebkit2gtk-4.1-dev \
-            rpm \
-            patchelf \
-            desktop-file-utils \
-            zip \
-            file \
-            curl \
-            ca-certificates
-
-      - name: Build binary
-        env:
-          CGO_ENABLED: "1"
-        run: |
-          mkdir -p dist
-          go build -tags "desktop,production,webkit2_41" -ldflags "-s -w" -o dist/frpx .
-
-      - name: Package deb, rpm and tar.gz
+            build-essential curl wget file pkg-config \
+            libgtk-3-dev libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/set-version.mjs "${{ needs.prepare.outputs.numeric_version }}"
+      - name: Build deb and rpm
+        run: npm run tauri build -- --bundles deb,rpm
+      - name: Build AppImage (with retries)
+        shell: bash
         run: |
           set -euo pipefail
-          scripts/package-linux.sh \
-            --binary dist/frpx \
-            --arch "${{ matrix.arch }}" \
-            --version "${{ needs.prepare.outputs.version }}" \
-            --tag "${{ needs.prepare.outputs.tag }}" \
-            --out release-assets
-
-      - name: Build AppImage
-        env:
-          LINUXDEPLOY_EXCLUDED_LIBRARIES: "libwayland-*.so*;libXcursor.so*;libxkbcommon.so*"
+          for attempt in 1 2 3; do
+            if npm run tauri build -- --bundles appimage; then
+              break
+            fi
+            if [[ "$attempt" == "3" ]]; then
+              echo "AppImage bundling failed after 3 attempts" >&2
+              exit 1
+            fi
+            echo "AppImage attempt $attempt failed; retrying..." >&2
+            sleep 5
+          done
+      - name: Collect artifacts
+        shell: bash
         run: |
           set -euo pipefail
-          scripts/build-appimage.sh \
-            --binary dist/frpx \
-            --arch "${{ matrix.arch }}" \
-            --version "${{ needs.prepare.outputs.version }}" \
-            --tag "${{ needs.prepare.outputs.tag }}" \
-            --out release-assets
-
-      - name: Upload Linux release assets
-        uses: actions/upload-artifact@v4
+          mkdir -p out
+          find src-tauri/target/release/bundle -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \) -exec cp {} out/ \;
+          bin="$(find src-tauri/target/release -maxdepth 1 -type f \( -name 'FrpX' -o -name 'frpx' \) | head -1)"
+          if [[ -n "$bin" ]]; then cp "$bin" out/frpx; fi
+          ls -lh out
+      - uses: actions/upload-artifact@v4
         with:
           name: release-linux-${{ matrix.arch }}
-          path: release-assets/*
+          path: out/*
           if-no-files-found: error
 
-  build-linux-legacy:
-    name: Build Linux amd64 (WebKitGTK 4.0)
+  build-windows:
+    name: Release Windows ${{ matrix.arch }}
     needs: prepare
-    runs-on: ubuntu-22.04
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            os: windows-latest
+            suffix: ''
+          - arch: arm64
+            os: windows-11-arm
+            suffix: '-arm64'
     steps:
       - uses: actions/checkout@v4
-
-      - uses: actions/setup-go@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
         with:
-          go-version-file: go.mod
-          cache: true
-
-      - name: Install Linux dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential \
-            pkg-config \
-            libgtk-3-dev \
-            libwebkit2gtk-4.0-dev \
-            rpm
-
-      - name: Build binary
-        env:
-          CGO_ENABLED: "1"
-        run: |
-          mkdir -p dist
-          go build -tags "desktop,production" -ldflags "-s -w" -o dist/frpx .
-
-      - name: Package legacy deb, rpm and tar.gz
+          workspaces: src-tauri
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/set-version.mjs "${{ needs.prepare.outputs.numeric_version }}"
+      - name: Build bundles
+        run: npm run tauri build -- --bundles nsis,msi
+      - name: Collect artifacts
+        shell: bash
         run: |
           set -euo pipefail
-          scripts/package-linux.sh \
-            --binary dist/frpx \
-            --arch amd64 \
-            --version "${{ needs.prepare.outputs.version }}" \
-            --tag "${{ needs.prepare.outputs.tag }}" \
-            --webkit 4.0 \
-            --out release-assets
-
-      - name: Upload legacy Linux release assets
-        uses: actions/upload-artifact@v4
+          mkdir -p out
+          find src-tauri/target/release/bundle -type f \( -name '*-setup.exe' -o -name '*.msi' \) -exec cp {} out/ \;
+          bin="$(find src-tauri/target/release -maxdepth 1 -type f \( -name 'FrpX.exe' -o -name 'frpx.exe' \) | head -1)"
+          if [[ -n "$bin" ]]; then cp "$bin" out/FrpX.exe; fi
+          ls -lh out
+      - uses: actions/upload-artifact@v4
         with:
-          name: release-linux-legacy
-          path: release-assets/*
+          name: release-windows-${{ matrix.arch }}
+          path: out/*
+          if-no-files-found: error
+
+  build-macos:
+    name: Release macOS universal
+    needs: prepare
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-apple-darwin,aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/set-version.mjs "${{ needs.prepare.outputs.numeric_version }}"
+      - name: Build universal bundles
+        run: npm run tauri build -- --target universal-apple-darwin --bundles app,dmg
+      - name: Collect artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          find src-tauri/target/universal-apple-darwin/release/bundle -type f -name '*.dmg' -exec cp {} out/ \;
+          app="$(find src-tauri/target/universal-apple-darwin/release/bundle/macos -maxdepth 1 -type d -name '*.app' | head -1)"
+          if [[ -n "$app" ]]; then
+            ditto -c -k --sequesterRsrc --keepParent "$app" out/FrpX-macOS.zip
+            COPYFILE_DISABLE=1 tar -C "$(dirname "$app")" -czf out/FrpX-macOS.tar.gz "$(basename "$app")"
+          fi
+          ls -lh out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: out/*
           if-no-files-found: error
 
   publish:
     name: Publish release
-    needs: [prepare, package-windows, build-linux, build-linux-legacy, build-macos]
+    needs: [prepare, build-linux, build-windows, build-macos]
     runs-on: ubuntu-latest
     steps:
-      - name: Download release assets
-        uses: actions/download-artifact@v4
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
         with:
           pattern: release-*
-          path: release-assets
-          merge-multiple: true
-
-      - name: Generate checksums
+          path: inbox
+      - name: Rename and package assets
+        shell: bash
         run: |
           set -euo pipefail
+          TAG="${{ needs.prepare.outputs.tag }}"
+          mkdir -p release-assets
+          shopt -s nullglob
+          # Linux
+          for arch in amd64 arm64; do
+            [[ "$arch" == "amd64" ]] && fa=x86_64 || fa=arm64
+            for f in inbox/release-linux-$arch/*; do
+              case "$f" in
+                *.deb) cp "$f" "release-assets/FrpX-$TAG-Linux-$fa.deb" ;;
+                *.rpm) cp "$f" "release-assets/FrpX-$TAG-Linux-$fa.rpm" ;;
+                *.AppImage) cp "$f" "release-assets/FrpX-$TAG-Linux-$fa.AppImage" ;;
+                */frpx) tar --owner=0 --group=0 -C "$(dirname "$f")" -czf "release-assets/FrpX-$TAG-Linux-$fa.tar.gz" frpx ;;
+              esac
+            done
+          done
+          # Windows
+          for arch in amd64 arm64; do
+            [[ "$arch" == "amd64" ]] && suffix="" || suffix="-arm64"
+            for f in inbox/release-windows-$arch/*; do
+              case "$f" in
+                *-setup.exe) cp "$f" "release-assets/FrpX-$TAG-Windows$suffix-Setup.exe" ;;
+                *.msi) cp "$f" "release-assets/FrpX-$TAG-Windows$suffix.msi" ;;
+                */FrpX.exe)
+                  tmp="$(mktemp -d)"; cp "$f" "$tmp/FrpX.exe"; cp LICENSE "$tmp/LICENSE"
+                  (cd "$tmp" && zip -q -9 -r "$OLDPWD/release-assets/FrpX-$TAG-Windows$suffix-Portable.zip" FrpX.exe LICENSE)
+                  rm -rf "$tmp" ;;
+              esac
+            done
+          done
+          # macOS
+          for f in inbox/release-macos/*; do
+            case "$f" in
+              *.dmg) cp "$f" "release-assets/FrpX-$TAG-macOS.dmg" ;;
+              *.zip) cp "$f" "release-assets/FrpX-$TAG-macOS.zip" ;;
+              *.tar.gz) cp "$f" "release-assets/FrpX-$TAG-macOS.tar.gz" ;;
+            esac
+          done
           cd release-assets
           sha256sum * > SHA256SUMS.txt
           ls -lh
-
-      - name: Upload combined workflow artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: release-assets
           path: release-assets/*
           if-no-files-found: error
-
       - name: Create GitHub Release
         if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v2
