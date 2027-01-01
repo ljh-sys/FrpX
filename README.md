@@ -9,6 +9,7 @@
 [![License](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
 [![Windows](https://img.shields.io/badge/Windows-10%2F11-0078D4?style=flat-square&logo=windows)](https://www.microsoft.com/windows)
 [![Linux](https://img.shields.io/badge/Linux-x86__64%20%2F%20arm64-FCC624?style=flat-square&logo=linux&logoColor=black)](https://kernel.org/)
+[![macOS](https://img.shields.io/badge/macOS-11%2B%20universal-000000?style=flat-square&logo=apple)](https://www.apple.com/macos/)
 
 [下载安装](#download) &nbsp;|&nbsp; [快速开始](#quick-start) &nbsp;|&nbsp; [特性](#features) &nbsp;|&nbsp; [界面预览](#screenshots) &nbsp;|&nbsp; [架构](#architecture) &nbsp;|&nbsp; [常见问题](#faq)
 
@@ -22,19 +23,19 @@
 
 每次用命令行启动 frpc 都要重复几件事：找到配置、改参数、切回终端、看日志。也试过其他图形客户端，但大多把 TOML 配置拆成几十个表单字段，改一个不常用的选项还得等作者适配。
 
-FrpX 选择另一条路：保留 TOML 原文直接编辑，把下载 frpc、启停进程和实时日志放在同一个窗口里。可执行文件单文件免安装，运行时文件优先放在同目录 `data/` 下，拷到 U 盘就能用；在 Windows 与 Linux 桌面环境中均可运行。
+FrpX 选择另一条路：保留 TOML 原文直接编辑，把下载 frpc、启停进程和实时日志放在同一个窗口里。可执行文件单文件免安装，运行时文件优先放在同目录 `data/` 下，拷到 U 盘就能用；在 Windows、Linux 与 macOS 桌面环境中均可运行。
 
 <a name="features"></a>
 
 ## 特性
 
-- **跨平台**：同时支持 Windows 10/11 与 Linux（x86_64、arm64，兼容 WebKitGTK 4.0 / 4.1 两代桌面环境）。
+- **跨平台**：支持 Windows 10/11（x64、arm64）、Linux（x86_64、arm64，兼容 WebKitGTK 4.0 / 4.1 两代桌面环境）与 macOS 11+（Intel / Apple Silicon 通用二进制）。
 - **一键启停**：主页按钮控制 frpc，显示运行状态与当前服务器地址；启动前会自动清理残留的 frpc 进程。
 - **直接编辑 TOML**：内置 CodeMirror 编辑器，支持 TOML 语法高亮，保存即写入 `data/frpc.toml`。
-- **多版本管理**：从 GitHub 获取 frp 最近 10 个发行版，按当前系统与 CPU 架构自动选择对应压缩包（Windows `.zip` / Linux `.tar.gz`），一键下载并解压出 `frpc.exe` 或 `frpc`，记录当前版本。
-- **代理自动回退**：下载与查询版本时按「环境变量代理 → 系统代理（Windows 注册表 / Linux GNOME gsettings）→ 直连」顺序尝试，国内外网络环境均可用。
+- **多版本管理**：从 GitHub 获取 frp 最近 10 个发行版，按当前系统与 CPU 架构自动选择对应压缩包（Windows `.zip` / Linux 与 macOS `.tar.gz`），一键下载并解压出 `frpc.exe` 或 `frpc`，记录当前版本。
+- **代理自动回退**：下载与查询版本时按「环境变量代理 → 系统代理（Windows 注册表 / Linux GNOME gsettings / macOS scutil）→ 直连」顺序尝试，国内外网络环境均可用。
 - **实时日志**：同时捕获 frpc 的 stdout 与 stderr，过滤 ANSI 颜色码，按级别着色，保留最近 500 行；采用增量拉取，不在前端全量刷新。
-- **常用设置**：支持关闭窗口行为（直接退出 / 最小化到托盘）、开机自启（Windows 写入当前用户注册表 Run 项，Linux 写入 XDG autostart `.desktop` 文件）、启动 FrpX 时自动拉起 frpc。
+- **常用设置**：支持关闭窗口行为（直接退出 / 最小化到托盘）、开机自启（Windows 写入当前用户注册表 Run 项，Linux 写入 XDG autostart `.desktop` 文件，macOS 写入 LaunchAgent）、启动 FrpX 时自动拉起 frpc。
 
 <a name="screenshots"></a>
 
@@ -58,6 +59,11 @@ FrpX 选择另一条路：保留 TOML 原文直接编辑，把下载 frpc、启�
 
 - Windows 10 / 11（依赖系统自带 WebView2），支持 x64 与 arm64
 - 无需安装 Go、Node.js 等开发环境
+
+**macOS**
+
+- macOS 11 Big Sur 或更高版本，支持 Intel 与 Apple Silicon（通用二进制）
+- 下载包为 ad-hoc 签名、未经 Apple 公证，首次打开需在「系统设置 → 隐私与安全性」中允许，或右键点击应用选择「打开」
 
 **Linux**
 
@@ -99,6 +105,7 @@ sudo pacman -S --needed gtk3 webkit2gtk-4.1
 | Linux x86_64 | `FrpX-v*-Linux-x86_64.deb` / `.rpm` / `.AppImage` | WebKitGTK 4.1 版，安装命令见下 |
 | Linux arm64 | `FrpX-v*-Linux-arm64.deb` / `.rpm` / `.AppImage` | WebKitGTK 4.1 版 |
 | Linux x86_64（兼容） | `FrpX-v*-Linux-x86_64-webkit40.deb` / `.rpm` / `.tar.gz` | WebKitGTK 4.0 兼容版，适合 Debian 12 等旧环境 |
+| macOS 通用版 | `FrpX-v*-macOS.dmg` / `.zip` / `.tar.gz` | Intel 与 Apple Silicon 通用，解压后得到 `FrpX.app` |
 
 ```bash
 # Debian / Ubuntu
@@ -110,14 +117,19 @@ sudo dnf install ./FrpX-v1.0.0-Linux-x86_64.rpm
 # AppImage（无需安装）
 chmod +x FrpX-v1.0.0-Linux-x86_64.AppImage
 ./FrpX-v1.0.0-Linux-x86_64.AppImage
+
+# macOS（打开 dmg 后将 FrpX.app 拖入 Applications）
+open FrpX-v1.0.0-macOS.dmg
+# 首次运行若被 Gatekeeper 拦截，可移除隔离属性
+xattr -dr com.apple.quarantine /Applications/FrpX.app
 ```
 
-deb / rpm 包会把可执行文件安装为 `/usr/bin/frpx`，同时安装桌面菜单项、图标与 AppStream 元数据。Windows 安装版和 AppImage 会把用户数据写入用户配置目录；只有便携版 / `tar.gz` 解压后才会在程序旁的 `data/` 目录保存数据。
+deb / rpm 包会把可执行文件安装为 `/usr/bin/frpx`，同时安装桌面菜单项、图标与 AppStream 元数据。Windows 安装版、AppImage 与 macOS `.app` 会把用户数据写入用户配置目录；只有便携版 / `tar.gz` 解压后才会在程序旁的 `data/` 目录保存数据。
 
 ### 使用步骤
 
 1. 到 [Releases](https://github.com/ljh-sys/FrpX/releases) 页面或 CI 构建产物下载适合当前系统的安装包或压缩包。
-2. Windows 运行安装器或解压便携版后双击 `FrpX.exe`；Linux 通过 `.deb` / `.rpm` 安装后从应用菜单启动 `FrpX`，或直接运行 tar.gz 中的 `frpx` / AppImage。
+2. Windows 运行安装器或解压便携版后双击 `FrpX.exe`；Linux 通过 `.deb` / `.rpm` 安装后从应用菜单启动 `FrpX`，或直接运行 tar.gz 中的 `frpx` / AppImage；macOS 将 `FrpX.app` 拖入 Applications 后启动。
 3. 首次启动会生成 `data/` 目录和默认配置 `data/frpc.toml`（若程序所在目录不可写，则自动改用用户配置目录，见下表）。
 4. 进入「版本」页下载一个 frpc，进入「配置」页填写服务器信息，回到主页点击启动。
 
@@ -125,7 +137,7 @@ deb / rpm 包会把可执行文件安装为 `/usr/bin/frpx`，同时安装桌面
 
 | 路径 | 说明 |
 | --- | --- |
-| `data/frpc.exe` / `data/frpc` | 已下载的 frpc 二进制（Windows 为 `frpc.exe`，Linux 为 `frpc`），切换版本时会被替换 |
+| `data/frpc.exe` / `data/frpc` | 已下载的 frpc 二进制（Windows 为 `frpc.exe`，Linux / macOS 为 `frpc`），切换版本时会被替换 |
 | `data/frpc.toml` | frpc 客户端配置，缺失时自动生成默认模板 |
 | `data/frpx_settings.json` | FrpX 自身设置（关闭行为、自启等） |
 | `data/frpc.version` | 当前 frpc 版本号标记 |
@@ -133,12 +145,13 @@ deb / rpm 包会把可执行文件安装为 `/usr/bin/frpx`，同时安装桌面
 `data/` 目录解析顺序：
 
 1. 环境变量 `FRPX_DATA_DIR` 指定的目录（便于自定义或调试）。
-2. 可执行文件同级的 `data/` 目录（仅便携版 / 解压即用模式；安装版、AppImage 会跳过这一项）。
+2. 可执行文件同级的 `data/` 目录（仅便携版 / 解压即用模式；安装版、AppImage 与 macOS `.app` 会跳过这一项）。
 3. 用户配置目录：
    - Linux：`$XDG_CONFIG_HOME/FrpX`，默认 `~/.config/FrpX`
    - Windows：`%AppData%\FrpX`
+   - macOS：`~/Library/Application Support/FrpX`
 
-Windows 安装器会在程序旁放置 `installed.flag` 标记，因此即使安装目录可写，也会使用用户配置目录保存数据，不会在卸载时误删配置。
+Windows 安装器会在程序旁放置 `installed.flag` 标记，因此即使安装目录可写，也会使用用户配置目录保存数据，不会在卸载时误删配置。macOS 通过可执行文件位于 `.app/Contents/MacOS` 自动识别安装包形态。
 
 <a name="quick-start"></a>
 
@@ -171,8 +184,8 @@ remotePort = 6000
 | --- | --- | --- |
 | 配置方式 | 直接编辑 TOML | 每个字段对应一个表单项 |
 | 新增 frp 特性 | 写入 TOML 即可使用 | 需要等待客户端适配 |
-| 分发形式 | 单文件便携版 / 安装包 / AppImage / deb / rpm，约 4–11 MB | 通常带安装包，体积更大 |
-| 支持平台 | Windows / Linux | 视实现而定 |
+| 分发形式 | 单文件便携版 / 安装包 / AppImage / deb / rpm / dmg / zip，约 4–11 MB | 通常带安装包，体积更大 |
+| 支持平台 | Windows / Linux / macOS | 视实现而定 |
 | 适合人群 | 看得懂 TOML，希望怎么配就怎么配 | 完全不想接触配置文件 |
 
 简而言之：如果你觉得「表单还不如直接写文件」，FrpX 就是为此设计的。
@@ -182,11 +195,12 @@ remotePort = 6000
 ## 架构
 
 ```text
-FrpX（Go + Wails v2 + WebView2 / WebKitGTK）
+FrpX（Go + Wails v2 + WebView2 / WebKitGTK / WKWebView）
 ├── Go 后端
 │   ├── main.go             窗口、数据目录解析、设置读写
 │   ├── platform_windows.go Windows 进程管理、注册表代理与自启
 │   ├── platform_linux.go   Linux /proc 进程清理、XDG 自启、GNOME 代理
+│   ├── platform_darwin.go  macOS 进程清理、LaunchAgent 自启、scutil 代理
 │   ├── app.go              暴露给前端的绑定方法
 │   ├── frpc.go             frpc 子进程管理与日志环形缓冲
 │   └── update.go           GitHub Releases 查询、代理探测、zip / tar.gz 解压
@@ -203,9 +217,9 @@ FrpX（Go + Wails v2 + WebView2 / WebKitGTK）
 ```text
 frontend/                 前端页面与交互逻辑
 docs/                     界面截图
-assets/                   应用图标（ico / png 多尺寸）
+assets/                   应用图标（ico / icns / png 多尺寸）
 packaging/                Linux 桌面项、AppStream 元数据与 Windows NSIS 安装脚本
-scripts/                  Linux（deb/rpm/tar.gz/AppImage）与 Windows 打包脚本
+scripts/                  Linux（deb/rpm/tar.gz/AppImage）、Windows 与 macOS 打包脚本
 .github/workflows/        多平台 CI 构建与 Release 发布流程
 app.go                    Wails 绑定与配置读写
 frpc.go                   frpc 进程与日志
@@ -213,6 +227,7 @@ update.go                 frp 版本查询、下载与解压
 main.go                   入口、窗口与数据目录
 platform_windows.go       Windows 平台适配
 platform_linux.go         Linux 平台适配
+platform_darwin.go        macOS 平台适配
 update_test.go            平台资源筛选与解压测试
 ```
 
@@ -224,6 +239,7 @@ update_test.go            平台资源筛选与解压测试
 
 - Go 1.25+
 - **Windows**：Windows 10/11，无需额外 C 编译器（`CGO_ENABLED=0` 即可构建）；如使用 Wails CLI，需安装 GCC 与 WebView2
+- **macOS**：Xcode Command Line Tools（`xcode-select --install`），用于编译 cgo 与打包 `.app` / `.dmg`
 - **Linux**：`libgtk-3-dev` 以及对应版本的 WebKitGTK 开发包：
   - WebKitGTK 4.0：`libwebkit2gtk-4.0-dev`
   - WebKitGTK 4.1：`libwebkit2gtk-4.1-dev`
@@ -257,7 +273,19 @@ CGO_ENABLED=1 go build -tags "desktop,production" -ldflags "-s -w" -o FrpX .
 CGO_ENABLED=1 go build -tags "desktop,production,webkit2_41" -ldflags "-s -w" -o FrpX .
 ```
 
-产物位于当前目录 `FrpX.exe` 或 `FrpX`。也可以使用 Wails CLI 的 `wails build`（会自动带上 `desktop,production` 构建标签）；如需开发调试，使用 `wails dev` 可获得前端热重载。直接使用 `go build` 时必须手动保留 `-tags "desktop,production"`。
+**macOS（通用二进制，需在 macOS 上执行）**
+
+```bash
+CGO_ENABLED=1 CGO_CFLAGS="-mmacosx-version-min=11.0" \
+  CGO_LDFLAGS="-framework UniformTypeIdentifiers -mmacosx-version-min=11.0" \
+  GOOS=darwin GOARCH=arm64 go build -tags "desktop,production" -ldflags "-s -w" -o dist/FrpX-arm64 .
+CGO_ENABLED=1 CGO_CFLAGS="-mmacosx-version-min=11.0" \
+  CGO_LDFLAGS="-framework UniformTypeIdentifiers -mmacosx-version-min=11.0" \
+  GOOS=darwin GOARCH=amd64 go build -tags "desktop,production" -ldflags "-s -w" -o dist/FrpX-amd64 .
+lipo -create -output dist/FrpX dist/FrpX-amd64 dist/FrpX-arm64
+```
+
+产物位于当前目录 `FrpX.exe`、`FrpX` 或 `dist/FrpX`。也可以使用 Wails CLI 的 `wails build`（会自动带上 `desktop,production` 构建标签）；如需开发调试，使用 `wails dev` 可获得前端热重载。直接使用 `go build` 时必须手动保留 `-tags "desktop,production"`。
 
 ### 多平台 CI 构建
 
@@ -272,6 +300,7 @@ CGO_ENABLED=1 go build -tags "desktop,production,webkit2_41" -ldflags "-s -w" -o
 | `FrpX-linux-amd64` | Linux x64 | 基于 Ubuntu 22.04 + WebKitGTK 4.0 构建 |
 | `FrpX-linux-amd64-webkit41` | Linux x64 | 基于 Ubuntu 22.04 + WebKitGTK 4.1 构建（glibc 2.35 基线） |
 | `FrpX-linux-arm64-webkit41` | Linux arm64 | 基于 Ubuntu 22.04 arm64 + WebKitGTK 4.1 构建 |
+| `FrpX-macos-universal` | macOS 通用版 | 在 macOS 15 runner 上构建的 x86_64 + arm64 二进制 |
 
 - `.github/workflows/release.yml`：推送 `v*` 标签时自动构建安装包并发布 GitHub Release；也可以在 Actions 页面手动触发（仅生成工作流产物，不创建 Release）：
 
@@ -280,6 +309,7 @@ CGO_ENABLED=1 go build -tags "desktop,production,webkit2_41" -ldflags "-s -w" -o
 | Windows | x64 / arm64 的 NSIS 安装器与便携版 zip |
 | Linux | x86_64 / arm64 的 deb、rpm、AppImage 与 tar.gz |
 | Linux 兼容版 | x86_64 的 WebKitGTK 4.0 deb、rpm 与 tar.gz |
+| macOS | 通用版的 dmg、zip 与 tar.gz（内含 `FrpX.app`） |
 | 校验文件 | `SHA256SUMS.txt` |
 
 ### 本地打包
@@ -297,6 +327,10 @@ scripts/build-appimage.sh --binary dist/frpx --arch amd64 \
 
 # Windows（需要 makensis 和 zip，可在 Linux 上交叉打包）
 scripts/package-windows.sh --binary dist/FrpX.exe --arch amd64 \
+  --version 1.0.0 --tag v1.0.0 --out release-assets
+
+# macOS（需在 macOS 上执行，生成 dmg / zip / tar.gz）
+scripts/package-macos.sh --binary dist/FrpX --arch universal \
   --version 1.0.0 --tag v1.0.0 --out release-assets
 ```
 
@@ -331,9 +365,20 @@ Windows 按路径缓存图标。执行 `ie4uinit -ClearIconCache` 刷新缓存�
 </details>
 
 <details>
+<summary><strong>macOS 提示应用已损坏或无法验证开发者</strong></summary>
+
+发布包使用 ad-hoc 签名，未经过 Apple 公证。首次打开时请右键点击 `FrpX.app` 选择「打开」，或在终端执行：
+
+```bash
+xattr -dr com.apple.quarantine /Applications/FrpX.app
+```
+
+</details>
+
+<details>
 <summary><strong>「版本」页获取失败</strong></summary>
 
-先检查网络和代理。FrpX 会按「环境变量代理 → 系统代理（Windows 注册表 / Linux GNOME gsettings）→ 直连」的顺序尝试访问 GitHub，全部失败才会报错。也可以在浏览器中确认能否正常打开 GitHub Releases 页面。
+先检查网络和代理。FrpX 会按「环境变量代理 → 系统代理（Windows 注册表 / Linux GNOME gsettings / macOS scutil）→ 直连」的顺序尝试访问 GitHub，全部失败才会报错。也可以在浏览器中确认能否正常打开 GitHub Releases 页面。
 
 </details>
 

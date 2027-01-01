@@ -94,3 +94,33 @@ jobs:
           name: ${{ matrix.output }}
           path: dist/${{ matrix.output }}
           if-no-files-found: error
+
+  build-macos:
+    name: macOS universal
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build universal binary
+        env:
+          CGO_ENABLED: "1"
+          CGO_CFLAGS: "-mmacosx-version-min=11.0"
+          CGO_LDFLAGS: "-framework UniformTypeIdentifiers -mmacosx-version-min=11.0"
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          GOOS=darwin GOARCH=arm64 go build -tags "desktop,production" -ldflags "-s -w" -o dist/FrpX-arm64 .
+          GOOS=darwin GOARCH=amd64 go build -tags "desktop,production" -ldflags "-s -w" -o dist/FrpX-amd64 .
+          lipo -create -output dist/FrpX-macos-universal dist/FrpX-arm64 dist/FrpX-amd64
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FrpX-macos-universal
+          path: dist/FrpX-macos-universal
+          if-no-files-found: error

@@ -113,6 +113,48 @@ jobs:
           path: release-assets/*
           if-no-files-found: error
 
+  build-macos:
+    name: Build & package macOS (universal)
+    needs: prepare
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build universal binary
+        env:
+          CGO_ENABLED: "1"
+          CGO_CFLAGS: "-mmacosx-version-min=11.0"
+          CGO_LDFLAGS: "-framework UniformTypeIdentifiers -mmacosx-version-min=11.0"
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          GOOS=darwin GOARCH=arm64 go build -tags "desktop,production" -ldflags "-s -w" -o dist/FrpX-arm64 .
+          GOOS=darwin GOARCH=amd64 go build -tags "desktop,production" -ldflags "-s -w" -o dist/FrpX-amd64 .
+          lipo -create -output dist/FrpX dist/FrpX-amd64 dist/FrpX-arm64
+          lipo -info dist/FrpX
+
+      - name: Package macOS assets
+        run: |
+          set -euo pipefail
+          scripts/package-macos.sh \
+            --binary dist/FrpX \
+            --arch universal \
+            --version "${{ needs.prepare.outputs.numeric_version }}" \
+            --tag "${{ needs.prepare.outputs.tag }}" \
+            --out release-assets
+
+      - name: Upload macOS release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: release-assets/*
+          if-no-files-found: error
+
   build-linux:
     name: Build & package Linux ${{ matrix.arch }}
     needs: prepare
@@ -234,7 +276,7 @@ jobs:
 
   publish:
     name: Publish release
-    needs: [prepare, package-windows, build-linux, build-linux-legacy]
+    needs: [prepare, package-windows, build-linux, build-linux-legacy, build-macos]
     runs-on: ubuntu-latest
     steps:
       - name: Download release assets

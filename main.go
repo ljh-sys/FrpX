@@ -92,7 +92,8 @@ func resolveDataDir() string {
 		// executable (which may still be writable, e.g. with extract-and-run).
 		_, markerErr := os.Stat(filepath.Join(exeDir, "installed.flag"))
 		isAppImage := os.Getenv("APPIMAGE") != "" || os.Getenv("APPDIR") != ""
-		if os.IsNotExist(markerErr) && !isAppImage {
+		isAppBundle := strings.HasSuffix(filepath.ToSlash(exeDir), ".app/Contents/MacOS")
+		if os.IsNotExist(markerErr) && !isAppImage && !isAppBundle {
 			portableDir := filepath.Join(exeDir, "data")
 			if err := os.MkdirAll(portableDir, 0755); err == nil && isDirWritable(portableDir) {
 				return portableDir
