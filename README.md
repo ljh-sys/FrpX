@@ -73,7 +73,7 @@ open FrpX-v2.0.0-macOS.dmg
 xattr -dr com.apple.quarantine /Applications/FrpX.app
 ```
 
-安装版、AppImage 与 macOS `.app` 会把用户数据写入用户配置目录；便携版 / `tar.gz` 解压后优先在程序旁 `data/` 保存数据。Linux deb/rpm 包名为 `frp-x`，并提供/替换旧包名 `frpx`，可直接从旧版本升级；卸载时使用 `sudo apt remove frp-x` 或 `sudo dnf remove frp-x`。
+安装版、AppImage 与 macOS `.app` 会把用户数据写入用户配置目录；便携版 / `tar.gz` 解压后优先在程序旁 `data/` 保存数据。Linux deb/rpm 包名为 `frp-x`，同时提供 `frpx` 包名兼容以便平滑升级；卸载时使用 `sudo apt remove frp-x` 或 `sudo dnf remove frp-x`。
 
 <a name="quick-start"></a>
 
@@ -95,7 +95,7 @@ FrpX（Tauri 2 + Rust + React 19 + TypeScript）
 │   ├── commands.rs    前端 IPC 命令
 │   ├── frpc.rs        frpc 子进程管理、日志环形缓冲、事件推送
 │   ├── github.rs      frp 发行版查询、代理回退、下载与解压
-│   ├── settings.rs    SQLite 设置存储与旧 JSON 迁移
+│   ├── settings.rs    SQLite 设置存储与 JSON 设置迁移
 │   ├── state.rs       应用状态与数据目录解析
 │   └── platform.rs    进程清理、系统代理读取（Windows/Linux/macOS）
 ├── React 前端（frontend）
@@ -166,12 +166,7 @@ npm run tauri build -- --target universal-apple-darwin --bundles app,dmg
 - `PATCH`：向后兼容的问题修复
 - 预发布后缀如 `v2.1.0-rc.1` 会自动标记为 prerelease
 
-| 版本 | 主要内容 |
-| --- | --- |
-| `v1.0.0` | 初始 Windows 桌面客户端（Go + Wails） |
-| `v1.1.0` | 新增 Linux 跨平台支持与安装包 |
-| `v1.2.0` | 新增 macOS 通用二进制支持 |
-| `v2.0.0` | 重构为 Tauri 2 + Rust + React 19 + TypeScript，UI 保持不变 |
+当前版本为 `v2.0.0`（Tauri 2 + Rust + React 19 + TypeScript）。历史版本变更见 [Releases](https://github.com/ljh-sys/FrpX/releases)。
 
 <a name="faq"></a>
 
