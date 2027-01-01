@@ -57,7 +57,11 @@ esac
 command -v makensis >/dev/null || { echo "makensis (NSIS) is required" >&2; exit 1; }
 command -v zip >/dev/null || { echo "zip is required" >&2; exit 1; }
 
+# NSIS resolves relative paths against the script directory, so pass absolute paths.
+BINARY="$(readlink -f "$BINARY")"
 mkdir -p "$OUT"
+OUT="$(cd "$OUT" && pwd)"
+ROOT="$(cd "$ROOT" && pwd)"
 
 SETUP_OUT="$OUT/FrpX-$TAG-Windows$SUFFIX-Setup.exe"
 makensis -V2 \
