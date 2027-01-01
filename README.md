@@ -56,28 +56,29 @@ FrpX 选择另一条路：保留 TOML 原文直接编辑，把下载 frpc、启�
 
 **Windows**
 
-- Windows 10 / 11（依赖系统自带 WebView2）
+- Windows 10 / 11（依赖系统自带 WebView2），支持 x64 与 arm64
 - 无需安装 Go、Node.js 等开发环境
 
 **Linux**
 
 - 支持 GTK 3 与 WebKit2GTK 的桌面环境（X11 / Wayland 均可）
-- 根据系统选择对应的构建版本：
+- 支持 x86_64 与 arm64
+- 根据系统选择对应的发行包或构建版本：
 
-| 发行版示例 | 推荐构建 | 运行时依赖 |
+| 发行版示例 | 推荐下载 | 运行时依赖 |
 | --- | --- | --- |
-| Ubuntu 22.04 / Debian 12 / 旧版 Fedora | `FrpX-linux-amd64`（WebKitGTK 4.0） | `libgtk-3-0`、`libwebkit2gtk-4.0-37` |
-| Ubuntu 24.04+ / Debian 13+ / Fedora 40+ | `FrpX-linux-amd64-webkit41`（WebKitGTK 4.1） | `libgtk-3-0`、`libwebkit2gtk-4.1-0` |
-| Ubuntu 24.04 arm64+ / Debian 13 arm64+ | `FrpX-linux-arm64-webkit41`（WebKitGTK 4.1） | `libgtk-3-0`、`libwebkit2gtk-4.1-0` |
+| Ubuntu 22.04+ / Debian 13+ / Fedora 40+ / Arch | `FrpX-v*-Linux-x86_64.deb` / `.rpm` / `.AppImage` | `libgtk-3-0`、`libwebkit2gtk-4.1-0` |
+| Ubuntu 22.04 arm64+ / Debian 13 arm64+ | `FrpX-v*-Linux-arm64.deb` / `.rpm` / `.AppImage` | `libgtk-3-0`、`libwebkit2gtk-4.1-0` |
+| Ubuntu 22.04 / Debian 12（仅有 WebKitGTK 4.0） | `FrpX-v*-Linux-x86_64-webkit40.deb` / `.rpm` / `.tar.gz` | `libgtk-3-0`、`libwebkit2gtk-4.0-37` |
 
 常见发行版安装依赖：
 
 ```bash
-# Ubuntu 22.04 / Debian 12（WebKitGTK 4.0）
-sudo apt update && sudo apt install -y libgtk-3-0 libwebkit2gtk-4.0-37
-
-# Ubuntu 24.04+ / Debian 13+（WebKitGTK 4.1）
+# Ubuntu 22.04+ / Debian 13+（WebKitGTK 4.1）
 sudo apt update && sudo apt install -y libgtk-3-0 libwebkit2gtk-4.1-0
+
+# Debian 12 / 仅有 WebKitGTK 4.0 的环境
+sudo apt update && sudo apt install -y libgtk-3-0 libwebkit2gtk-4.0-37
 
 # Fedora 40+
 sudo dnf install -y gtk3 webkit2gtk4.1
@@ -86,10 +87,37 @@ sudo dnf install -y gtk3 webkit2gtk4.1
 sudo pacman -S --needed gtk3 webkit2gtk-4.1
 ```
 
+### 安装包
+
+每个发布版本通过 [Releases](https://github.com/ljh-sys/FrpX/releases) 提供以下文件（另附 `SHA256SUMS.txt`）：
+
+| 平台 | 文件 | 说明 |
+| --- | --- | --- |
+| Windows x64 | `FrpX-v*-Windows-Setup.exe` | 安装向导，安装到当前用户目录，创建开始菜单与桌面快捷方式，支持卸载 |
+| Windows x64 | `FrpX-v*-Windows-Portable.zip` | 绿色便携版，解压即用 |
+| Windows arm64 | `FrpX-v*-Windows-arm64-Setup.exe` / `-Portable.zip` | Windows on ARM 版本 |
+| Linux x86_64 | `FrpX-v*-Linux-x86_64.deb` / `.rpm` / `.AppImage` | WebKitGTK 4.1 版，安装命令见下 |
+| Linux arm64 | `FrpX-v*-Linux-arm64.deb` / `.rpm` / `.AppImage` | WebKitGTK 4.1 版 |
+| Linux x86_64（兼容） | `FrpX-v*-Linux-x86_64-webkit40.deb` / `.rpm` / `.tar.gz` | WebKitGTK 4.0 兼容版，适合 Debian 12 等旧环境 |
+
+```bash
+# Debian / Ubuntu
+sudo apt install ./FrpX-v1.0.0-Linux-x86_64.deb
+
+# Fedora / RHEL / openSUSE
+sudo dnf install ./FrpX-v1.0.0-Linux-x86_64.rpm
+
+# AppImage（无需安装）
+chmod +x FrpX-v1.0.0-Linux-x86_64.AppImage
+./FrpX-v1.0.0-Linux-x86_64.AppImage
+```
+
+deb / rpm 包会把可执行文件安装为 `/usr/bin/frpx`，同时安装桌面菜单项、图标与 AppStream 元数据。Windows 安装版和 AppImage 会把用户数据写入用户配置目录；只有便携版 / `tar.gz` 解压后才会在程序旁的 `data/` 目录保存数据。
+
 ### 使用步骤
 
-1. 到 [Releases](https://github.com/ljh-sys/FrpX/releases) 页面或 CI 构建产物下载适合当前系统的文件。
-2. Windows 双击 `FrpX-windows-amd64.exe`；Linux 执行 `chmod +x FrpX-linux-*` 后双击或在终端运行。
+1. 到 [Releases](https://github.com/ljh-sys/FrpX/releases) 页面或 CI 构建产物下载适合当前系统的安装包或压缩包。
+2. Windows 运行安装器或解压便携版后双击 `FrpX.exe`；Linux 通过 `.deb` / `.rpm` 安装后从应用菜单启动 `FrpX`，或直接运行 tar.gz 中的 `frpx` / AppImage。
 3. 首次启动会生成 `data/` 目录和默认配置 `data/frpc.toml`（若程序所在目录不可写，则自动改用用户配置目录，见下表）。
 4. 进入「版本」页下载一个 frpc，进入「配置」页填写服务器信息，回到主页点击启动。
 
@@ -105,10 +133,12 @@ sudo pacman -S --needed gtk3 webkit2gtk-4.1
 `data/` 目录解析顺序：
 
 1. 环境变量 `FRPX_DATA_DIR` 指定的目录（便于自定义或调试）。
-2. 可执行文件同级的 `data/` 目录（便携模式）。
-3. 若程序目录不可写（如安装在 `/usr/bin`、`/opt` 或 `Program Files`），自动回退到用户配置目录：
+2. 可执行文件同级的 `data/` 目录（仅便携版 / 解压即用模式；安装版、AppImage 会跳过这一项）。
+3. 用户配置目录：
    - Linux：`$XDG_CONFIG_HOME/FrpX`，默认 `~/.config/FrpX`
    - Windows：`%AppData%\FrpX`
+
+Windows 安装器会在程序旁放置 `installed.flag` 标记，因此即使安装目录可写，也会使用用户配置目录保存数据，不会在卸载时误删配置。
 
 <a name="quick-start"></a>
 
@@ -141,7 +171,7 @@ remotePort = 6000
 | --- | --- | --- |
 | 配置方式 | 直接编辑 TOML | 每个字段对应一个表单项 |
 | 新增 frp 特性 | 写入 TOML 即可使用 | 需要等待客户端适配 |
-| 分发形式 | 单文件，约 11 MB | 通常带安装包，体积更大 |
+| 分发形式 | 单文件便携版 / 安装包 / AppImage / deb / rpm，约 4–11 MB | 通常带安装包，体积更大 |
 | 支持平台 | Windows / Linux | 视实现而定 |
 | 适合人群 | 看得懂 TOML，希望怎么配就怎么配 | 完全不想接触配置文件 |
 
@@ -173,7 +203,10 @@ FrpX（Go + Wails v2 + WebView2 / WebKitGTK）
 ```text
 frontend/                 前端页面与交互逻辑
 docs/                     界面截图
-.github/workflows/        多平台 CI 构建设置
+assets/                   应用图标（ico / png 多尺寸）
+packaging/                Linux 桌面项、AppStream 元数据与 Windows NSIS 安装脚本
+scripts/                  Linux（deb/rpm/tar.gz/AppImage）与 Windows 打包脚本
+.github/workflows/        多平台 CI 构建与 Release 发布流程
 app.go                    Wails 绑定与配置读写
 frpc.go                   frpc 进程与日志
 update.go                 frp 版本查询、下载与解压
@@ -228,14 +261,44 @@ CGO_ENABLED=1 go build -tags "desktop,production,webkit2_41" -ldflags "-s -w" -o
 
 ### 多平台 CI 构建
 
-仓库内置 GitHub Actions 工作流 `.github/workflows/build.yml`，推送代码或打标签时自动构建并上传以下产物：
+仓库内置两个 GitHub Actions 工作流：
+
+- `.github/workflows/build.yml`：推送代码或 PR 时构建并上传原始可执行文件：
 
 | 产物 | 平台 | 说明 |
 | --- | --- | --- |
 | `FrpX-windows-amd64.exe` | Windows x64 | 单文件，依赖系统 WebView2 |
+| `FrpX-windows-arm64.exe` | Windows arm64 | 单文件，依赖系统 WebView2 |
 | `FrpX-linux-amd64` | Linux x64 | 基于 Ubuntu 22.04 + WebKitGTK 4.0 构建 |
-| `FrpX-linux-amd64-webkit41` | Linux x64 | 基于 Ubuntu 24.04 + WebKitGTK 4.1 构建 |
-| `FrpX-linux-arm64-webkit41` | Linux arm64 | 基于 Ubuntu 24.04 arm64 + WebKitGTK 4.1 构建 |
+| `FrpX-linux-amd64-webkit41` | Linux x64 | 基于 Ubuntu 22.04 + WebKitGTK 4.1 构建（glibc 2.35 基线） |
+| `FrpX-linux-arm64-webkit41` | Linux arm64 | 基于 Ubuntu 22.04 arm64 + WebKitGTK 4.1 构建 |
+
+- `.github/workflows/release.yml`：推送 `v*` 标签时自动构建安装包并发布 GitHub Release；也可以在 Actions 页面手动触发（仅生成工作流产物，不创建 Release）：
+
+| 平台 | 发布资产 |
+| --- | --- |
+| Windows | x64 / arm64 的 NSIS 安装器与便携版 zip |
+| Linux | x86_64 / arm64 的 deb、rpm、AppImage 与 tar.gz |
+| Linux 兼容版 | x86_64 的 WebKitGTK 4.0 deb、rpm 与 tar.gz |
+| 校验文件 | `SHA256SUMS.txt` |
+
+### 本地打包
+
+在具备对应构建依赖的 Linux 环境中，可以对编译好的二进制直接打包：
+
+```bash
+# Linux：deb + rpm + tar.gz
+scripts/package-linux.sh --binary dist/frpx --arch amd64 \
+  --version 1.0.0 --tag v1.0.0 --out release-assets
+
+# Linux：AppImage（首次运行会下载 linuxdeploy / appimagetool）
+scripts/build-appimage.sh --binary dist/frpx --arch amd64 \
+  --version 1.0.0 --tag v1.0.0 --out release-assets
+
+# Windows（需要 makensis 和 zip，可在 Linux 上交叉打包）
+scripts/package-windows.sh --binary dist/FrpX.exe --arch amd64 \
+  --version 1.0.0 --tag v1.0.0 --out release-assets
+```
 
 <a name="faq"></a>
 
@@ -253,10 +316,10 @@ frp 属于内网穿透 / 反向代理工具，部分杀毒软件会误报。将 
 
 确认安装了与构建版本匹配的 WebKitGTK：
 
-- `FrpX-linux-amd64` 需要 `libwebkit2gtk-4.0`
-- `FrpX-linux-amd64-webkit41` / `FrpX-linux-arm64-webkit41` 需要 `libwebkit2gtk-4.1`
+- `FrpX-linux-amd64` 或文件名带 `-webkit40` 的包需要 `libwebkit2gtk-4.0`
+- `FrpX-linux-amd64-webkit41`、`FrpX-linux-arm64-webkit41` 以及默认发布包（deb / rpm / AppImage）需要 `libwebkit2gtk-4.1`
 
-可用 `ldd FrpX | grep -i webkit` 检查缺失的库。若界面黑屏或白屏，可尝试设置 `WEBKIT_DISABLE_DMABUF_RENDERER=1` 或 `WEBKIT_DISABLE_COMPOSITING_MODE=1` 后启动；FrpX 默认已关闭 WebView 硬件加速以兼容更多 Linux 显卡与虚拟机环境。
+可用 `ldd /usr/bin/frpx | grep -i webkit` 检查缺失的库。AppImage 已自带 GTK / WebKitGTK 库，但仍要求宿主机 glibc 版本不低于 Ubuntu 22.04（glibc 2.35）。若界面黑屏或白屏，可尝试设置 `WEBKIT_DISABLE_DMABUF_RENDERER=1` 或 `WEBKIT_DISABLE_COMPOSITING_MODE=1` 后启动；FrpX 默认已关闭 WebView 硬件加速以兼容更多 Linux 显卡与虚拟机环境。
 
 </details>
 

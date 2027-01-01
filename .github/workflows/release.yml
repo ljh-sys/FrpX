@@ -1,0 +1,267 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event_name }}-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Prepare version
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+      numeric_version: ${{ steps.version.outputs.numeric_version }}
+    steps:
+      - id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF_TYPE}" == "tag" && "${GITHUB_REF_NAME}" == v* ]]; then
+            tag="${GITHUB_REF_NAME}"
+            raw="${tag#v}"
+          else
+            tag="v0.0.0-dev"
+            raw="0.0.0"
+          fi
+          version="${raw//-/\~}"
+          numeric_version="${raw%%-*}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "numeric_version=$numeric_version" >> "$GITHUB_OUTPUT"
+          echo "Release tag: $tag (package version: $version)"
+
+  build-windows:
+    name: Build Windows ${{ matrix.arch }}
+    needs: prepare
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build executable
+        env:
+          GOOS: windows
+          GOARCH: ${{ matrix.arch }}
+          CGO_ENABLED: "0"
+        run: |
+          mkdir -p dist
+          go build -tags "desktop,production" -ldflags "-s -w -H windowsgui" -o dist/FrpX.exe .
+
+      - name: Upload executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-windows-${{ matrix.arch }}
+          path: dist/FrpX.exe
+          if-no-files-found: error
+
+  package-windows:
+    name: Package Windows
+    needs: [prepare, build-windows]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download executables
+        uses: actions/download-artifact@v4
+        with:
+          pattern: build-windows-*
+          path: inbox
+
+      - name: Install NSIS and zip
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nsis zip
+
+      - name: Build installer and portable zip
+        run: |
+          set -euo pipefail
+          scripts/package-windows.sh \
+            --binary inbox/build-windows-amd64/FrpX.exe \
+            --arch amd64 \
+            --version "${{ needs.prepare.outputs.numeric_version }}" \
+            --tag "${{ needs.prepare.outputs.tag }}" \
+            --out release-assets
+          scripts/package-windows.sh \
+            --binary inbox/build-windows-arm64/FrpX.exe \
+            --arch arm64 \
+            --version "${{ needs.prepare.outputs.numeric_version }}" \
+            --tag "${{ needs.prepare.outputs.tag }}" \
+            --out release-assets
+
+      - name: Upload Windows release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: release-assets/*
+          if-no-files-found: error
+
+  build-linux:
+    name: Build & package Linux ${{ matrix.arch }}
+    needs: prepare
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            os: ubuntu-22.04
+          - arch: arm64
+            os: ubuntu-22.04-arm
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            pkg-config \
+            libgtk-3-dev \
+            libwebkit2gtk-4.1-dev \
+            rpm \
+            patchelf \
+            desktop-file-utils \
+            zip \
+            file \
+            curl \
+            ca-certificates
+
+      - name: Build binary
+        env:
+          CGO_ENABLED: "1"
+        run: |
+          mkdir -p dist
+          go build -tags "desktop,production,webkit2_41" -ldflags "-s -w" -o dist/frpx .
+
+      - name: Package deb, rpm and tar.gz
+        run: |
+          set -euo pipefail
+          scripts/package-linux.sh \
+            --binary dist/frpx \
+            --arch "${{ matrix.arch }}" \
+            --version "${{ needs.prepare.outputs.version }}" \
+            --tag "${{ needs.prepare.outputs.tag }}" \
+            --out release-assets
+
+      - name: Build AppImage
+        env:
+          LINUXDEPLOY_EXCLUDED_LIBRARIES: "libwayland-*.so*;libXcursor.so*;libxkbcommon.so*"
+        run: |
+          set -euo pipefail
+          scripts/build-appimage.sh \
+            --binary dist/frpx \
+            --arch "${{ matrix.arch }}" \
+            --version "${{ needs.prepare.outputs.version }}" \
+            --tag "${{ needs.prepare.outputs.tag }}" \
+            --out release-assets
+
+      - name: Upload Linux release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-linux-${{ matrix.arch }}
+          path: release-assets/*
+          if-no-files-found: error
+
+  build-linux-legacy:
+    name: Build Linux amd64 (WebKitGTK 4.0)
+    needs: prepare
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            pkg-config \
+            libgtk-3-dev \
+            libwebkit2gtk-4.0-dev \
+            rpm
+
+      - name: Build binary
+        env:
+          CGO_ENABLED: "1"
+        run: |
+          mkdir -p dist
+          go build -tags "desktop,production" -ldflags "-s -w" -o dist/frpx .
+
+      - name: Package legacy deb, rpm and tar.gz
+        run: |
+          set -euo pipefail
+          scripts/package-linux.sh \
+            --binary dist/frpx \
+            --arch amd64 \
+            --version "${{ needs.prepare.outputs.version }}" \
+            --tag "${{ needs.prepare.outputs.tag }}" \
+            --webkit 4.0 \
+            --out release-assets
+
+      - name: Upload legacy Linux release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-linux-legacy
+          path: release-assets/*
+          if-no-files-found: error
+
+  publish:
+    name: Publish release
+    needs: [prepare, package-windows, build-linux, build-linux-legacy]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download release assets
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate checksums
+        run: |
+          set -euo pipefail
+          cd release-assets
+          sha256sum * > SHA256SUMS.txt
+          ls -lh
+
+      - name: Upload combined workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: release-assets/*
+          if-no-files-found: error
+
+      - name: Create GitHub Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*
+          generate_release_notes: true
+          fail_on_unmatched_files: true

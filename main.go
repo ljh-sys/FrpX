@@ -21,6 +21,9 @@ import (
 var frontendFiles embed.FS
 var frontendFS fs.FS
 
+//go:embed assets/icon.png
+var linuxIcon []byte
+
 func init() {
 	var err error
 	frontendFS, err = fs.Sub(frontendFiles, "frontend")
@@ -82,9 +85,18 @@ func resolveDataDir() string {
 		if resolved, err := filepath.EvalSymlinks(exePath); err == nil {
 			exePath = resolved
 		}
-		portableDir := filepath.Join(filepath.Dir(exePath), "data")
-		if err := os.MkdirAll(portableDir, 0755); err == nil && isDirWritable(portableDir) {
-			return portableDir
+		exeDir := filepath.Dir(exePath)
+		// Installers place an "installed.flag" marker next to the executable, and
+		// AppImage runtimes expose APPIMAGE/APPDIR. In those cases always store
+		// user data in the per-user config directory instead of next to the
+		// executable (which may still be writable, e.g. with extract-and-run).
+		_, markerErr := os.Stat(filepath.Join(exeDir, "installed.flag"))
+		isAppImage := os.Getenv("APPIMAGE") != "" || os.Getenv("APPDIR") != ""
+		if os.IsNotExist(markerErr) && !isAppImage {
+			portableDir := filepath.Join(exeDir, "data")
+			if err := os.MkdirAll(portableDir, 0755); err == nil && isDirWritable(portableDir) {
+				return portableDir
+			}
 		}
 	}
 
@@ -173,7 +185,8 @@ func main() {
 			WindowIsTranslucent:  false,
 		},
 		Linux: &linux.Options{
-			ProgramName:      "FrpX",
+			ProgramName:      "frpx",
+			Icon:             linuxIcon,
 			WebviewGpuPolicy: linux.WebviewGpuPolicyNever,
 		},
 	})
