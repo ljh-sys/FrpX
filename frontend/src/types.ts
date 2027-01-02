@@ -47,3 +47,8 @@ export interface LogEntry {
 }
 
 export type PageId = "home" | "config" | "versions" | "logs" | "settings";
+
+export interface UpdateCapability {
+  supported: boolean;
+  kind: string;
+}

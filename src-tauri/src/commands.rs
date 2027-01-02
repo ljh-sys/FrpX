@@ -209,3 +209,33 @@ pub fn save_settings(state: State<AppState>, settings: Settings) -> OkResult {
 pub fn get_app_version() -> String {
     format!("v{}", env!("CARGO_PKG_VERSION"))
 }
+
+#[derive(Debug, Serialize)]
+pub struct UpdateCapability {
+    pub supported: bool,
+    pub kind: String,
+}
+
+/// Whether the Tauri in-place updater can run for this install.
+/// Linux only self-updates when running as an AppImage; deb/rpm/portable
+/// installs are updated through the package manager / a fresh download.
+#[tauri::command]
+pub fn get_update_capability() -> UpdateCapability {
+    let kind = if cfg!(target_os = "windows") {
+        "windows"
+    } else if cfg!(target_os = "macos") {
+        "macos"
+    } else if std::env::var_os("APPIMAGE").is_some_and(|v| !v.is_empty())
+        || std::env::var_os("APPDIR").is_some_and(|v| !v.is_empty())
+    {
+        "appimage"
+    } else if std::env::current_exe()
+        .map(|p| p.starts_with("/usr") || p.starts_with("/opt"))
+        .unwrap_or(false)
+    {
+        "package"
+    } else {
+        "portable"
+    };
+    UpdateCapability { supported: matches!(kind, "windows" | "macos" | "appimage"), kind: kind.to_string() }
+}

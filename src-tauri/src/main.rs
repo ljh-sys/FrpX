@@ -32,6 +32,8 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .setup(|app| {
             let state = AppState::new(app.handle().clone())?;
             if state.inner.settings().auto_start_frpc {
@@ -112,6 +114,7 @@ fn main() {
             commands::get_settings,
             commands::save_settings,
             commands::get_app_version,
+            commands::get_update_capability,
         ])
         .build(tauri::generate_context!())
         .expect("error while building FrpX")

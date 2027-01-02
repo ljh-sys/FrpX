@@ -1,6 +1,6 @@
 [package]
 name = "frpx"
-version = "2.0.0"
+version = "2.1.0"
 description = "frp lightweight desktop client"
 authors = ["ljh-sys"]
 license = "MIT"
@@ -15,6 +15,8 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-autostart = "2"
 tauri-plugin-single-instance = "2"
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider", "stream", "gzip", "charset", "http2"] }

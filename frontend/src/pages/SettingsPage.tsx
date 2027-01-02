@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { DropdownArrow } from "../components/icons";
 import { useStore } from "../store";
+import { useUpdater } from "../update";
 import type { CloseBehavior } from "../types";
 
 export default function SettingsPage() {
@@ -24,6 +25,20 @@ export default function SettingsPage() {
 
   const closeLabel =
     settings.close_behavior === "tray" ? "最小化到托盘" : "直接退出";
+
+  const upPhase = useUpdater((s) => s.phase);
+  const upSupported = useUpdater((s) => s.supported);
+  const upVersion = useUpdater((s) => s.version);
+  const upBusy = upPhase === "checking" || upPhase === "downloading" || upPhase === "installing";
+  const updateSublabel = !upSupported
+    ? "当前安装方式请通过包管理器或重新下载更新"
+    : upPhase === "available"
+      ? `发现新版本 v${upVersion}`
+      : upPhase === "uptodate"
+        ? `已是最新（${appVersion}）`
+        : upPhase === "checking"
+          ? "检查中…"
+          : `当前版本 ${appVersion}`;
 
   const selectBehavior = (value: CloseBehavior) => {
     setOpen(false);
@@ -114,6 +129,19 @@ export default function SettingsPage() {
               />
               <span className="switch-track"></span>
             </label>
+          </div>
+          <div className="setting-row">
+            <div className="setting-text">
+              <div className="setting-label">应用更新</div>
+              <div className="setting-sublabel">{updateSublabel}</div>
+            </div>
+            <button
+              className="btn-text"
+              disabled={upBusy || !upSupported}
+              onClick={() => void useUpdater.getState().check(true)}
+            >
+              检查更新
+            </button>
           </div>
         </div>
         <div className="about-section">

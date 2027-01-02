@@ -6,6 +6,7 @@ import type {
   OkResult,
   Settings,
   Status,
+  UpdateCapability,
   VersionsResult,
 } from "./types";
 
@@ -28,3 +29,5 @@ export const getSettings = () => invoke<Settings>("get_settings");
 export const saveSettings = (settings: Settings) =>
   invoke<OkResult>("save_settings", { settings });
 export const getAppVersion = () => invoke<string>("get_app_version");
+export const getUpdateCapability = () =>
+  invoke<UpdateCapability>("get_update_capability");

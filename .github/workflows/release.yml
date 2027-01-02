@@ -83,8 +83,14 @@ jobs:
       - run: node scripts/set-version.mjs "${{ needs.prepare.outputs.numeric_version }}"
       - name: Build deb and rpm
         run: npm run tauri build -- --bundles deb,rpm
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - name: Build AppImage (with retries)
         shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           for attempt in 1 2 3; do
@@ -103,7 +109,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p out
-          find src-tauri/target/release/bundle -type f \( -name 'FrpX_*.deb' -o -name 'FrpX-*.rpm' -o -name 'FrpX_*.AppImage' \) -exec cp {} out/ \;
+          find src-tauri/target/release/bundle -type f \( -name 'FrpX_*.deb' -o -name 'FrpX-*.rpm' -o -name 'FrpX_*.AppImage' -o -name 'FrpX_*.AppImage.sig' \) -exec cp {} out/ \;
           bin="$(find src-tauri/target/release -maxdepth 1 -type f \( -name 'FrpX' -o -name 'frpx' \) | head -1)"
           if [[ -n "$bin" ]]; then cp "$bin" out/frpx; fi
           ls -lh out
@@ -141,12 +147,15 @@ jobs:
       - run: node scripts/set-version.mjs "${{ needs.prepare.outputs.numeric_version }}"
       - name: Build bundles
         run: npm run tauri build -- --bundles nsis,msi
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - name: Collect artifacts
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p out
-          find src-tauri/target/release/bundle -type f \( -name '*-setup.exe' -o -name '*.msi' \) -exec cp {} out/ \;
+          find src-tauri/target/release/bundle -type f \( -name '*-setup.exe' -o -name '*-setup.exe.sig' -o -name '*.msi' \) -exec cp {} out/ \;
           bin="$(find src-tauri/target/release -maxdepth 1 -type f \( -name 'FrpX.exe' -o -name 'frpx.exe' \) | head -1)"
           if [[ -n "$bin" ]]; then cp "$bin" out/FrpX.exe; fi
           ls -lh out
@@ -176,6 +185,9 @@ jobs:
       - run: node scripts/set-version.mjs "${{ needs.prepare.outputs.numeric_version }}"
       - name: Build universal bundles
         run: npm run tauri build -- --target universal-apple-darwin --bundles app,dmg
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - name: Collect artifacts
         shell: bash
         run: |
@@ -185,7 +197,7 @@ jobs:
           app="$(find src-tauri/target/universal-apple-darwin/release/bundle/macos -maxdepth 1 -type d -name '*.app' | head -1)"
           if [[ -n "$app" ]]; then
             ditto -c -k --sequesterRsrc --keepParent "$app" out/FrpX-macOS.zip
-            COPYFILE_DISABLE=1 tar -C "$(dirname "$app")" -czf out/FrpX-macOS.tar.gz "$(basename "$app")"
+            find src-tauri/target/universal-apple-darwin/release/bundle/macos -maxdepth 1 -type f \( -name '*.app.tar.gz' -o -name '*.app.tar.gz.sig' \) -exec cp {} out/ \;
           fi
           ls -lh out
       - uses: actions/upload-artifact@v4
@@ -245,6 +257,37 @@ jobs:
               *.tar.gz) cp "$f" "release-assets/FrpX-$TAG-macOS.tar.gz" ;;
             esac
           done
+      - name: Assemble updater manifest
+        shell: bash
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VER: ${{ needs.prepare.outputs.numeric_version }}
+        run: |
+          python3 - <<'PY'
+          import json, glob, os, datetime
+          tag = os.environ['TAG']; ver = os.environ['VER']
+          base = f'https://github.com/ljh-sys/FrpX/releases/download/{tag}'
+          def sig(pat):
+              f = glob.glob(pat)
+              return open(f[0]).read().strip() if f else ''
+          plat = {
+            'windows-x86_64': {'signature': sig('inbox/release-windows-amd64/*-setup.exe.sig'), 'url': f'{base}/FrpX-{tag}-Windows-Setup.exe'},
+            'windows-aarch64': {'signature': sig('inbox/release-windows-arm64/*-setup.exe.sig'), 'url': f'{base}/FrpX-{tag}-Windows-arm64-Setup.exe'},
+            'linux-x86_64': {'signature': sig('inbox/release-linux-amd64/*.AppImage.sig'), 'url': f'{base}/FrpX-{tag}-Linux-x86_64.AppImage'},
+            'linux-aarch64': {'signature': sig('inbox/release-linux-arm64/*.AppImage.sig'), 'url': f'{base}/FrpX-{tag}-Linux-arm64.AppImage'},
+          }
+          msig = sig('inbox/release-macos/*.app.tar.gz.sig'); murl = f'{base}/FrpX-{tag}-macOS.tar.gz'
+          plat['darwin-x86_64'] = {'signature': msig, 'url': murl}
+          plat['darwin-aarch64'] = {'signature': msig, 'url': murl}
+          doc = {'version': ver, 'notes': f'FrpX {tag}',
+                 'pub_date': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
+                 'platforms': plat}
+          json.dump(doc, open('release-assets/latest.json', 'w'), indent=2)
+          print('latest.json written')
+          PY
+      - name: Checksums
+        shell: bash
+        run: |
           cd release-assets
           sha256sum * > SHA256SUMS.txt
           ls -lh

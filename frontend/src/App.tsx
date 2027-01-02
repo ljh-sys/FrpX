@@ -6,7 +6,9 @@ import ConfigPage from "./pages/ConfigPage";
 import VersionsPage from "./pages/VersionsPage";
 import LogsPage from "./pages/LogsPage";
 import SettingsPage from "./pages/SettingsPage";
+import UpdateDialog from "./components/UpdateDialog";
 import { useStore } from "./store";
+import { useUpdater } from "./update";
 import * as api from "./api";
 import type { Status } from "./types";
 
@@ -19,6 +21,7 @@ export default function App() {
       .getAppVersion()
       .then((v) => useStore.getState().setAppVersion(v))
       .catch(() => {});
+    void useUpdater.getState().init();
 
     // Status refresh fallback (legacy polled every 3s).
     const timer = setInterval(() => {
@@ -57,6 +60,7 @@ export default function App() {
         <LogsPage />
         <SettingsPage />
       </main>
+      <UpdateDialog />
     </>
   );
 }
