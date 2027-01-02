@@ -146,14 +146,12 @@ fn emit_status(app: &AppHandle, data_dir: &Path, running: bool) {
     let _ = app.emit("frpc-status", build_status(data_dir, running));
 }
 
-/// Human-readable spawn failure, with a hint for security-software blocks.
+/// Minimal, actionable spawn-failure hint.
 fn spawn_error(e: &std::io::Error) -> String {
     if e.kind() == std::io::ErrorKind::PermissionDenied {
-        format!(
-            "failed to start frpc: {e}（权限不足或被安全软件拦截：请检查数据目录权限，或将 frpc 加入杀毒/安全中心排除项后重试）"
-        )
+        "被拦截，请加白名单".to_string()
     } else {
-        format!("failed to start frpc: {e}")
+        e.to_string()
     }
 }
 
