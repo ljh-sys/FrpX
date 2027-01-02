@@ -1007,7 +1007,7 @@ dependencies = [
 
 [[package]]
 name = "frpx"
-version = "2.2.2"
+version = "2.2.3"
 dependencies = [
  "chrono",
  "dirs 6.0.0",
