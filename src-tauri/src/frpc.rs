@@ -146,6 +146,17 @@ fn emit_status(app: &AppHandle, data_dir: &Path, running: bool) {
     let _ = app.emit("frpc-status", build_status(data_dir, running));
 }
 
+/// Human-readable spawn failure, with a hint for security-software blocks.
+fn spawn_error(e: &std::io::Error) -> String {
+    if e.kind() == std::io::ErrorKind::PermissionDenied {
+        format!(
+            "failed to start frpc: {e}（权限不足或被安全软件拦截：请检查数据目录权限，或将 frpc 加入杀毒/安全中心排除项后重试）"
+        )
+    } else {
+        format!("failed to start frpc: {e}")
+    }
+}
+
 struct Inner {
     running: bool,
     /// Bumped on every start so stale waiter threads cannot clobber new state.
@@ -213,7 +224,26 @@ impl FrpcManager {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         platform::configure_process(&mut cmd);
-        let mut child = cmd.spawn().map_err(|e| format!("failed to start frpc: {e}"))?;
+        // Security software can briefly lock a freshly written exe; retry a
+        // couple of times before surfacing the error.
+        let mut spawned = None;
+        let mut last_err = String::new();
+        for attempt in 0..3u64 {
+            let _ = platform::ensure_executable(&frpc_path);
+            match cmd.spawn() {
+                Ok(c) => {
+                    spawned = Some(c);
+                    break;
+                }
+                Err(e) => {
+                    last_err = spawn_error(&e);
+                    if attempt < 2 {
+                        thread::sleep(Duration::from_millis(300 * (attempt + 1)));
+                    }
+                }
+            }
+        }
+        let mut child = spawned.ok_or(last_err)?;
         let pid = child.id();
 
         let stdout = child.stdout.take().expect("piped stdout");

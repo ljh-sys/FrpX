@@ -180,6 +180,19 @@ frp 属于内网穿透 / 反向代理工具，部分杀毒软件会误报。将 
 </details>
 
 <details>
+<summary><strong>Windows 启动 frpc 提示「拒绝访问 (os error 5)」</strong></summary>
+
+多为 Windows 安全中心 / 杀毒软件 / 智能应用控制（Smart App Control）拦截了未签名的 `frpc.exe`。请任选其一：
+
+- 将 FrpX 数据目录（安装版为 `%AppData%\FrpX`）或其中的 `frpc.exe` 加入 Windows 安全中心「病毒和威胁防护 → 排除项」；
+- 若开启了「智能应用控制」，将其关闭（设置 → 隐私和安全性 → Windows 安全中心 → 应用和浏览器控制）；
+- 第三方杀毒软件请把 `frpc.exe` 加白名单。
+
+处理后回主页重试；FrpX 也会自动重试数次以避开杀软的瞬时扫描锁。
+
+</details>
+
+<details>
 <summary><strong>Linux 启动失败或提示缺少 WebKitGTK</strong></summary>
 
 确认安装了 GTK 3 与 WebKit2GTK 4.1 运行库。Debian/Ubuntu：`libgtk-3-0`、`libwebkit2gtk-4.1-0`；Fedora：`gtk3`、`webkit2gtk4.1`。AppImage 首次运行需 `chmod +x`，缺少 FUSE 时安装 `libfuse2`。

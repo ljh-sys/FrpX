@@ -35,7 +35,16 @@ pub fn ensure_executable(path: &Path) -> std::io::Result<()> {
 }
 
 #[cfg(windows)]
-pub fn ensure_executable(_path: &Path) -> std::io::Result<()> {
+pub fn ensure_executable(path: &Path) -> std::io::Result<()> {
+    // Clear read-only and strip Mark-of-the-Web so security tools are less
+    // likely to refuse execution of the freshly written frpc.exe.
+    let mut perms = std::fs::metadata(path)?.permissions();
+    if perms.readonly() {
+        perms.set_readonly(false);
+        std::fs::set_permissions(path, perms)?;
+    }
+    let zone = format!("{}:Zone.Identifier", path.display());
+    let _ = std::fs::remove_file(zone);
     Ok(())
 }
 
