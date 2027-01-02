@@ -7,6 +7,7 @@ import type {
   Settings,
   Status,
   UpdateCapability,
+  SecurityState,
 } from "./types";
 
 export const hasFrpc = () => invoke<HasFrpcResult>("has_frpc");
@@ -26,3 +27,5 @@ export const saveSettings = (settings: Settings) =>
 export const getAppVersion = () => invoke<string>("get_app_version");
 export const getUpdateCapability = () =>
   invoke<UpdateCapability>("get_update_capability");
+export const getSecurityState = () => invoke<SecurityState>("get_security_state");
+export const addDefenderExclusion = () => invoke<OkResult>("add_defender_exclusion");

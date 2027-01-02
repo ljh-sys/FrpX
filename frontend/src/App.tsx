@@ -6,6 +6,7 @@ import ConfigPage from "./pages/ConfigPage";
 import LogsPage from "./pages/LogsPage";
 import SettingsPage from "./pages/SettingsPage";
 import UpdateDialog from "./components/UpdateDialog";
+import SecurityDialog from "./components/SecurityDialog";
 import { useStore } from "./store";
 import { useUpdater } from "./update";
 import * as api from "./api";
@@ -59,6 +60,7 @@ export default function App() {
         <SettingsPage />
       </main>
       <UpdateDialog />
+      <SecurityDialog />
     </>
   );
 }

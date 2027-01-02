@@ -23,8 +23,10 @@ interface AppState {
   logs: LogEntry[];
   logLastIndex: number;
   home: HomeUi;
+  blockOpen: boolean;
 
   setPage: (page: PageId) => void;
+  closeBlock: () => void;
   setSettings: (settings: Settings) => void;
   setAppVersion: (version: string) => void;
   setLogs: (logs: LogEntry[]) => void;
@@ -50,6 +52,7 @@ export const useStore = create<AppState>((set, get) => ({
   appVersion: "v2.0.0",
   logs: [],
   logLastIndex: 0,
+  blockOpen: false,
   home: {
     chipState: "stopped",
     chipText: "未启动",
@@ -59,6 +62,7 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   setPage: (page) => set({ activePage: page }),
+  closeBlock: () => set({ blockOpen: false }),
   setSettings: (settings) => set({ settings }),
   setAppVersion: (version) => set({ appVersion: version }),
 
@@ -168,7 +172,12 @@ export const useStore = create<AppState>((set, get) => ({
       }
       const data = await api.startFrpc();
       if (data.ok) get().updateHomeStatus(true);
-      else get().updateHomeStatus(false, data.error || "启动失败");
+      else {
+        get().updateHomeStatus(false, data.error || "启动失败");
+        if (/os error 5|拒绝访问|access is denied|permissiondenied/i.test(data.error || "")) {
+          set({ blockOpen: true });
+        }
+      }
     }
   },
 

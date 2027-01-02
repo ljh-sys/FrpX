@@ -147,3 +147,80 @@ pub fn get_update_capability() -> UpdateCapability {
     };
     UpdateCapability { supported: matches!(kind, "windows" | "macos" | "appimage"), kind: kind.to_string() }
 }
+
+#[derive(Debug, Serialize)]
+pub struct SecurityState {
+    pub windows: bool,
+    /// Smart App Control: "on" | "eval" | "off" | "unknown".
+    pub sac: String,
+    pub excluded: bool,
+}
+
+fn reg_dword(key: &str, value: &str) -> Option<u32> {
+    let out = std::process::Command::new("reg").args(["query", key, "/v", value]).output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    for line in text.lines() {
+        if line.contains(value) {
+            let tok = line.split_whitespace().last()?;
+            return u32::from_str_radix(tok.trim_start_matches("0x"), 16).ok();
+        }
+    }
+    None
+}
+
+/// Report Windows security posture that can block unsigned frpc.exe.
+#[tauri::command]
+pub fn get_security_state(state: State<AppState>) -> SecurityState {
+    if !cfg!(windows) {
+        return SecurityState { windows: false, sac: "unknown".to_string(), excluded: false };
+    }
+    let sac = match reg_dword(r"HKLM\SYSTEM\CurrentControlSet\Control\CI\Policy", "VerifiedAndReputablePolicyState") {
+        Some(1) => "on",
+        Some(2) => "eval",
+        Some(0) => "off",
+        _ => "unknown",
+    }
+    .to_string();
+    let dir = state.inner.data_dir.display().to_string();
+    let ps = format!(
+        "if ((Get-MpPreference).ExclusionPath -contains '{}') {{ 'yes' }} else {{ 'no' }}",
+        dir.replace('\'', "''")
+    );
+    let excluded = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-Command", &ps])
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim() == "yes")
+        .unwrap_or(false);
+    SecurityState { windows: true, sac, excluded }
+}
+
+/// Add the data dir + frpc.exe to Windows Defender exclusions (elevated via UAC).
+#[tauri::command]
+pub fn add_defender_exclusion(state: State<AppState>) -> OkResult {
+    if !cfg!(windows) {
+        return OkResult::err("仅 Windows 支持添加 Defender 排除项");
+    }
+    let dir = state.inner.data_dir.display().to_string();
+    let script = std::env::temp_dir().join("frpx-defender-exclusion.ps1");
+    let body = format!(
+        "Add-MpPreference -ExclusionPath '{}'\nAdd-MpPreference -ExclusionProcess 'frpc.exe'\n",
+        dir.replace('\'', "''")
+    );
+    if let Err(e) = std::fs::write(&script, body) {
+        return OkResult::err(e.to_string());
+    }
+    let arglist = format!("-NoProfile -ExecutionPolicy Bypass -File \"{}\"", script.display());
+    let elevate = format!("Start-Process powershell -Verb RunAs -Wait -ArgumentList '{}'", arglist);
+    let result = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-Command", &elevate])
+        .status();
+    let _ = std::fs::remove_file(&script);
+    match result {
+        Ok(s) if s.success() => OkResult::ok(),
+        Ok(_) => OkResult::err("添加排除项失败（可能取消了管理员授权）"),
+        Err(e) => OkResult::err(e.to_string()),
+    }
+}

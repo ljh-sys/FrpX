@@ -108,6 +108,8 @@ fn main() {
             commands::save_settings,
             commands::get_app_version,
             commands::get_update_capability,
+            commands::get_security_state,
+            commands::add_defender_exclusion,
         ])
         .build(tauri::generate_context!())
         .expect("error while building FrpX")

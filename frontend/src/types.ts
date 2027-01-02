@@ -38,3 +38,9 @@ export interface UpdateCapability {
   supported: boolean;
   kind: string;
 }
+
+export interface SecurityState {
+  windows: boolean;
+  sac: string;
+  excluded: boolean;
+}
