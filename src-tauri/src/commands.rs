@@ -1,6 +1,6 @@
 //! Tauri commands exposed to the frontend (names/shapes are a fixed contract).
 
-use crate::{frpc, github, platform, settings::Settings, state::AppState};
+use crate::{frpc, platform, settings::Settings, state::AppState};
 use serde::Serialize;
 use tauri::State;
 use tauri_plugin_autostart::ManagerExt;
@@ -30,28 +30,6 @@ pub struct HasFrpcResult {
 #[derive(Debug, Serialize)]
 pub struct ConfigResult {
     pub content: String,
-}
-
-#[derive(Debug, Serialize)]
-pub struct VersionItem {
-    pub tag: String,
-    pub url: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub date: Option<String>,
-}
-
-#[derive(Debug, Default, Serialize)]
-pub struct VersionsResult {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub latest: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub current: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub platform: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub versions: Option<Vec<VersionItem>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
 }
 
 #[tauri::command]
@@ -96,76 +74,6 @@ pub fn save_config(state: State<AppState>, content: String) -> OkResult {
         Ok(()) => OkResult::ok(),
         Err(e) => OkResult::err(e.to_string()),
     }
-}
-
-#[tauri::command]
-pub async fn get_versions(state: State<'_, AppState>) -> Result<VersionsResult, ()> {
-    let releases = match github::fetch_releases().await {
-        Ok(releases) => releases,
-        Err(e) => return Ok(VersionsResult { error: Some(e), ..Default::default() }),
-    };
-
-    let (os, arch) = github::platform_parts();
-    let mut latest = None;
-    let mut versions = Vec::new();
-    for release in &releases {
-        if let Some(asset) = github::find_asset_for_platform(&os, &arch, release) {
-            let tag = github::strip_v(&release.tag_name).to_string();
-            if latest.is_none() {
-                latest = Some(tag.clone());
-            }
-            versions.push(VersionItem {
-                tag,
-                url: asset.browser_download_url.clone(),
-                date: release.published_at.clone(),
-            });
-        }
-    }
-
-    Ok(VersionsResult {
-        latest,
-        current: Some(github::get_local_version(&state.inner.data_dir)),
-        platform: Some(github::current_platform()),
-        versions: Some(versions),
-        error: None,
-    })
-}
-
-#[tauri::command]
-pub async fn download_version(state: State<'_, AppState>, tag: String, url: String) -> Result<OkResult, ()> {
-    let st = state.inner.clone();
-    // Stop frpc before replacing the binary.
-    let _ = tauri::async_runtime::spawn_blocking({
-        let st = st.clone();
-        move || st.frpc.stop()
-    })
-    .await;
-
-    let result = async {
-        let data = github::download_archive(&url).await?;
-        let dir = st.data_dir.clone();
-        tauri::async_runtime::spawn_blocking(move || github::extract_archive(&data, &url, &dir, &tag))
-            .await
-            .map_err(|e| e.to_string())?
-    }
-    .await;
-
-    Ok(match result {
-        Ok(()) => OkResult::ok(),
-        Err(e) => OkResult::err(e),
-    })
-}
-
-#[tauri::command]
-pub async fn uninstall_frpc(state: State<'_, AppState>) -> Result<OkResult, ()> {
-    let st = state.inner.clone();
-    let _ = tauri::async_runtime::spawn_blocking(move || {
-        st.frpc.stop();
-        let _ = std::fs::remove_file(st.data_dir.join(platform::FRPC_BINARY_NAME));
-        let _ = std::fs::remove_file(st.data_dir.join("frpc.version"));
-    })
-    .await;
-    Ok(OkResult::ok())
 }
 
 #[tauri::command]

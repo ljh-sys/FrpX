@@ -7,3 +7,4 @@ dist/
 .DS_Store
 .env
 .env.*
+src-tauri/binaries/

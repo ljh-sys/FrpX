@@ -25,20 +25,6 @@ export interface HasFrpcResult {
   exists: boolean;
 }
 
-export interface VersionItem {
-  tag: string;
-  url: string;
-  date?: string;
-}
-
-export interface VersionsResult {
-  latest?: string;
-  current?: string;
-  platform?: string;
-  versions?: VersionItem[];
-  error?: string;
-}
-
 export interface LogEntry {
   index: number;
   time: string;
@@ -46,7 +32,7 @@ export interface LogEntry {
   text: string;
 }
 
-export type PageId = "home" | "config" | "versions" | "logs" | "settings";
+export type PageId = "home" | "config" | "logs" | "settings";
 
 export interface UpdateCapability {
   supported: boolean;

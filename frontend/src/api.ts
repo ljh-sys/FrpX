@@ -7,7 +7,6 @@ import type {
   Settings,
   Status,
   UpdateCapability,
-  VersionsResult,
 } from "./types";
 
 export const hasFrpc = () => invoke<HasFrpcResult>("has_frpc");
@@ -17,10 +16,6 @@ export const stopFrpc = () => invoke<OkResult>("stop_frpc");
 export const getConfig = () => invoke<ConfigResult>("get_config");
 export const saveConfig = (content: string) =>
   invoke<OkResult>("save_config", { content });
-export const getVersions = () => invoke<VersionsResult>("get_versions");
-export const downloadVersion = (tag: string, url: string) =>
-  invoke<OkResult>("download_version", { tag, url });
-export const uninstallFrpc = () => invoke<OkResult>("uninstall_frpc");
 export const getLogs = () => invoke<LogEntry[]>("get_logs");
 export const getLogsSince = (since: number) =>
   invoke<LogEntry[]>("get_logs_since", { since });

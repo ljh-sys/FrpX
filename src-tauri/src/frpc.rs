@@ -1,6 +1,6 @@
 //! frpc child process management and log capture.
 
-use crate::{github, platform};
+use crate::platform;
 use chrono::Local;
 use serde::Serialize;
 use std::collections::VecDeque;
@@ -123,6 +123,10 @@ pub fn extract_toml_value(content: &str, key: &str) -> String {
 }
 
 /// Build the status payload; version/config are only included while running.
+fn local_version(data_dir: &std::path::Path) -> String {
+    std::fs::read_to_string(data_dir.join("frpc.version")).unwrap_or_default().trim().to_string()
+}
+
 pub fn build_status(data_dir: &Path, running: bool) -> Status {
     if !running {
         return Status { running: false, frpc_version: None, config: None };
@@ -135,7 +139,7 @@ pub fn build_status(data_dir: &Path, running: bool) -> Status {
     } else {
         Some(ServerConfig { server: format!("{server}:{port}") })
     };
-    Status { running: true, frpc_version: Some(github::get_local_version(data_dir)), config }
+    Status { running: true, frpc_version: Some(local_version(data_dir)), config }
 }
 
 fn emit_status(app: &AppHandle, data_dir: &Path, running: bool) {

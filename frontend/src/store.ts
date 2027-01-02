@@ -4,7 +4,7 @@ import type { LogEntry, PageId, Settings, Status } from "./types";
 import { extractValue } from "./utils";
 
 export type ChipState = "stopped" | "running" | "error";
-export type FabIcon = "play" | "stop" | "download";
+export type FabIcon = "play" | "stop";
 
 export interface HomeUi {
   chipState: ChipState;
@@ -22,8 +22,6 @@ interface AppState {
   appVersion: string;
   logs: LogEntry[];
   logLastIndex: number;
-  /** Bumped to force a versions reload (e.g. FAB click when frpc missing). */
-  versionsReloadNonce: number;
   home: HomeUi;
 
   setPage: (page: PageId) => void;
@@ -32,9 +30,7 @@ interface AppState {
   setLogs: (logs: LogEntry[]) => void;
   appendLog: (entry: LogEntry) => void;
   resetLogs: () => void;
-  requestVersionsReload: () => void;
   setHomeHint: (hint: string) => void;
-  updateHomeGuided: (hint: string) => void;
   updateHomeStatus: (running: boolean, error?: string) => void;
   applyStatus: (status: Status) => void;
   checkFrpcInstalled: () => Promise<void>;
@@ -54,7 +50,6 @@ export const useStore = create<AppState>((set, get) => ({
   appVersion: "v2.0.0",
   logs: [],
   logLastIndex: 0,
-  versionsReloadNonce: 0,
   home: {
     chipState: "stopped",
     chipText: "未启动",
@@ -84,21 +79,7 @@ export const useStore = create<AppState>((set, get) => ({
 
   resetLogs: () => set({ logs: [], logLastIndex: 0 }),
 
-  requestVersionsReload: () =>
-    set((s) => ({ versionsReloadNonce: s.versionsReloadNonce + 1 })),
-
   setHomeHint: (hint) => set((s) => ({ home: { ...s.home, hint } })),
-
-  updateHomeGuided: (hint) =>
-    set({
-      home: {
-        chipState: "stopped",
-        chipText: "未安装",
-        fabIcon: "download",
-        fabRunning: false,
-        hint,
-      },
-    }),
 
   updateHomeStatus: (running, error) => {
     if (error) {
@@ -150,9 +131,6 @@ export const useStore = create<AppState>((set, get) => ({
     try {
       const data = await api.hasFrpc();
       set({ frpcInstalled: data.exists });
-      if (!data.exists) {
-        get().updateHomeGuided("点击下载 frpc");
-      }
     } catch {
       /* App not ready yet */
     }
@@ -162,10 +140,6 @@ export const useStore = create<AppState>((set, get) => ({
     try {
       const hData = await api.hasFrpc();
       set({ frpcInstalled: hData.exists });
-      if (!hData.exists) {
-        get().updateHomeGuided("点击下载 frpc");
-        return;
-      }
       const status = await api.getStatus();
       get().applyStatus(status);
     } catch {
@@ -174,12 +148,6 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   toggleFrpc: async () => {
-    if (!get().frpcInstalled) {
-      set({ activePage: "versions" });
-      get().requestVersionsReload();
-      return;
-    }
-
     const running = get().home.fabRunning;
 
     if (running) {

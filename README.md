@@ -2,7 +2,7 @@
 
 # FrpX
 
-**frp 轻量级桌面客户端：下载、配置、启动、日志，一个窗口完成，不用再敲命令行。**
+**frp 轻量级桌面客户端：内置最新 frpc，配置、启动、日志一个窗口完成，不用再敲命令行。**
 
 [![Rust](https://img.shields.io/badge/Rust-stable-000000?style=flat-square&logo=rust)](https://www.rust-lang.org/)
 [![Tauri](https://img.shields.io/badge/Tauri-2-FFC131?style=flat-square&logo=tauri)](https://tauri.app/)
@@ -22,7 +22,7 @@
 
 每次用命令行启动 frpc 都要重复几件事：找到配置、改参数、切回终端、看日志。也试过其他图形客户端，但大多把 TOML 配置拆成几十个表单字段，改一个不常用的选项还得等作者适配。
 
-FrpX 选择另一条路：保留 TOML 原文直接编辑，把下载 frpc、启停进程和实时日志放在同一个窗口里。运行时文件优先放在同目录 `data/` 下，便携版拷到 U 盘就能用；安装版则写入用户配置目录。支持 Windows、Linux 与 macOS。
+FrpX 选择另一条路：保留 TOML 原文直接编辑，把启停进程和实时日志放在同一个窗口里。最新版 frpc 已内置在安装包中，首次启动自动释放，离线可用、无需单独下载。运行时文件优先放在同目录 `data/` 下，便携版拷到 U 盘就能用；安装版则写入用户配置目录。支持 Windows、Linux 与 macOS。
 
 <a name="features"></a>
 
@@ -31,8 +31,8 @@ FrpX 选择另一条路：保留 TOML 原文直接编辑，把下载 frpc、启�
 - **跨平台**：Windows 10/11（x64、arm64）、Linux（x86_64、arm64）、macOS 11+（Intel / Apple Silicon 通用二进制）。
 - **一键启停**：主页按钮控制 frpc，显示运行状态与当前服务器地址；启动前自动清理残留 frpc 进程。
 - **TOML 原文编辑**：内置 CodeMirror 6 编辑器，本地打包、离线可用，保留语法高亮与基础校验，不拆表单。
-- **多版本管理**：从 GitHub 获取 frp 最近 10 个发行版，按当前系统与 CPU 架构自动选择压缩包，一键下载并解压出 `frpc.exe` / `frpc`。
-- **代理自动回退**：下载与查询版本时按「环境变量代理 → 系统代理（Windows 注册表 / Linux GNOME gsettings / macOS scutil）→ 直连」顺序尝试。
+- **内置最新 frpc**：安装包自带当前最新版 frpc，首次启动自动释放到数据目录，无需联网、无需单独安装；应用自更新时同步升级 frpc。
+- **完全离线可用**：配置、启停、日志均不依赖外网；编辑器与 frpc 都打包在应用内。
 - **实时日志**：后端通过 Tauri Event 推送 frpc 输出，按级别着色，保留最近 500 条，支持清空。
 - **常用设置**：关闭窗口行为（直接退出 / 最小化到托盘）、开机自启、启动 FrpX 时自动拉起 frpc；设置保存在本地 SQLite。
 - **轻量分发**：Tauri 使用系统 WebView，产物体积与内存占用远低于 Electron；提供安装包、便携版与 AppImage。
@@ -79,10 +79,9 @@ xattr -dr com.apple.quarantine /Applications/FrpX.app
 
 ## 快速开始
 
-1. 安装或解压 FrpX 并启动。
-2. 到「版本」页下载一个 frpc。
-3. 到「配置」页改好 `serverAddr` 和 `token`，保存。
-4. 回主页点启动；到「日志」页查看实时输出。
+1. 安装或解压 FrpX 并启动（frpc 已内置，自动就绪）。
+2. 到「配置」页改好 `serverAddr` 和 `token`，保存。
+3. 回主页点启动；到「日志」页查看实时输出。
 
 <a name="architecture"></a>
 
@@ -94,12 +93,12 @@ FrpX（Tauri 2 + Rust + React 19 + TypeScript）
 │   ├── main.rs        窗口、托盘、单实例、自启、关闭行为
 │   ├── commands.rs    前端 IPC 命令
 │   ├── frpc.rs        frpc 子进程管理、日志环形缓冲、事件推送
-│   ├── github.rs      frp 发行版查询、代理回退、下载与解压
+│   ├── frpc_embed.rs  内置最新 frpc，启动时释放到数据目录
 │   ├── settings.rs    SQLite 设置存储与 JSON 设置迁移
 │   ├── state.rs       应用状态与数据目录解析
-│   └── platform.rs    进程清理、系统代理读取（Windows/Linux/macOS）
+│   └── platform.rs    进程清理与可执行权限（Windows/Linux/macOS）
 ├── React 前端（frontend）
-│   ├── src/pages      主页 / 配置 / 版本 / 日志 / 设置
+│   ├── src/pages      主页 / 配置 / 日志 / 设置
 │   ├── src/editor     CodeMirror 6 TOML 编辑器（本地打包）
 │   ├── src/api.ts     Tauri invoke 封装
 │   └── src/style.css  原有 UI 样式（保持不变）
@@ -133,6 +132,7 @@ FrpX（Tauri 2 + Rust + React 19 + TypeScript）
 
 ```bash
 npm ci
+bash scripts/fetch-frpc.sh   # 下载并暂存内置 frpc（编译必需，产物不入库）
 npm run tauri dev      # 开发调试
 npm run tauri build    # 构建当前平台安装包
 ```
@@ -166,7 +166,7 @@ npm run tauri build -- --target universal-apple-darwin --bundles app,dmg
 - `PATCH`：向后兼容的问题修复
 - 预发布后缀如 `v2.1.0-rc.1` 会自动标记为 prerelease
 
-当前版本为 `v2.0.0`（Tauri 2 + Rust + React 19 + TypeScript）。历史版本变更见 [Releases](https://github.com/ljh-sys/FrpX/releases)。
+当前版本为 `v2.2.0`（Tauri 2 + Rust + React 19 + TypeScript，内置最新 frpc）。历史版本变更见 [Releases](https://github.com/ljh-sys/FrpX/releases)。
 
 <a name="faq"></a>
 
@@ -194,13 +194,6 @@ frp 属于内网穿透 / 反向代理工具，部分杀毒软件会误报。将 
 ```bash
 xattr -dr com.apple.quarantine /Applications/FrpX.app
 ```
-
-</details>
-
-<details>
-<summary><strong>「版本」页获取失败</strong></summary>
-
-先检查网络和代理。FrpX 会按「环境变量代理 → 系统代理 → 直连」顺序尝试访问 GitHub，全部失败才会报错。
 
 </details>
 

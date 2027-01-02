@@ -51,6 +51,7 @@ impl AppState {
         let data_dir = resolve_data_dir();
         std::fs::create_dir_all(&data_dir)?;
         ensure_default_config(&data_dir);
+        crate::frpc_embed::ensure(&data_dir)?;
 
         let db = settings::open_db(&data_dir)?;
         let loaded = settings::load(&db, &data_dir);

@@ -19,16 +19,6 @@ export function ConfigIcon() {
   );
 }
 
-export function VersionsIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="20" height="20">
-      <path
-        d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zm4.24 16L12 15.45 7.77 18l1.12-4.81-3.73-3.23 4.92-.42L12 5l1.92 4.53 4.92.42-3.73 3.23L16.23 18z"
-        fill="currentColor"
-      />
-    </svg>
-  );
-}
 
 export function LogsIcon() {
   return (
@@ -112,13 +102,6 @@ export function StopIcon() {
   );
 }
 
-export function DownloadIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="32" height="32">
-      <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z" fill="currentColor" />
-    </svg>
-  );
-}
 
 export function DropdownArrow() {
   return (

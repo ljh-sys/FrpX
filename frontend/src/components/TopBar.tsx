@@ -6,13 +6,11 @@ import {
   HomeIcon,
   LogsIcon,
   SettingsIcon,
-  VersionsIcon,
 } from "./icons";
 
 const NAV_ITEMS: { page: PageId; label: string; icon: ReactElement }[] = [
   { page: "home", label: "主页", icon: <HomeIcon /> },
   { page: "config", label: "配置", icon: <ConfigIcon /> },
-  { page: "versions", label: "版本", icon: <VersionsIcon /> },
   { page: "logs", label: "日志", icon: <LogsIcon /> },
   { page: "settings", label: "设置", icon: <SettingsIcon /> },
 ];

@@ -1,5 +1,5 @@
 import { useStore } from "../store";
-import { DownloadIcon, PlayIcon, StopIcon } from "../components/icons";
+import { PlayIcon, StopIcon } from "../components/icons";
 
 export default function HomePage() {
   const active = useStore((s) => s.activePage === "home");
@@ -37,14 +37,6 @@ export default function HomePage() {
             id="fabStop"
           >
             <StopIcon />
-          </span>
-          <span
-            className={
-              "fab-icon" + (home.fabIcon === "download" ? " active" : "")
-            }
-            id="fabDownload"
-          >
-            <DownloadIcon />
           </span>
         </button>
         <div className="home-hint" id="homeHint">

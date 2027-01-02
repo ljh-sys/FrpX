@@ -2,7 +2,7 @@
 
 mod commands;
 mod frpc;
-mod github;
+mod frpc_embed;
 mod platform;
 mod settings;
 mod state;
@@ -25,10 +25,6 @@ fn show_main(app: &tauri::AppHandle) {
 }
 
 fn main() {
-    // reqwest is built without a default TLS crypto provider; install ring.
-    #[allow(deprecated)] // ring provider is sufficient here (no post-quantum requirement)
-    let _ = rustls::crypto::ring::default_provider().install_default();
-
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
@@ -105,9 +101,6 @@ fn main() {
             commands::stop_frpc,
             commands::get_config,
             commands::save_config,
-            commands::get_versions,
-            commands::download_version,
-            commands::uninstall_frpc,
             commands::get_logs,
             commands::get_logs_since,
             commands::clear_logs,

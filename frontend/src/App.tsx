@@ -3,7 +3,6 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import TopBar from "./components/TopBar";
 import HomePage from "./pages/HomePage";
 import ConfigPage from "./pages/ConfigPage";
-import VersionsPage from "./pages/VersionsPage";
 import LogsPage from "./pages/LogsPage";
 import SettingsPage from "./pages/SettingsPage";
 import UpdateDialog from "./components/UpdateDialog";
@@ -56,7 +55,6 @@ export default function App() {
       <main id="content">
         <HomePage />
         <ConfigPage />
-        <VersionsPage />
         <LogsPage />
         <SettingsPage />
       </main>

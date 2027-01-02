@@ -1,6 +1,6 @@
 [package]
 name = "frpx"
-version = "2.1.0"
+version = "2.2.0"
 description = "frp lightweight desktop client"
 authors = ["ljh-sys"]
 license = "MIT"
@@ -19,25 +19,13 @@ tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider", "stream", "gzip", "charset", "http2"] }
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "sync", "process", "io-util"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
-flate2 = "1"
-tar = "0.4"
-zip = { version = "2", default-features = false, features = ["deflate"] }
 chrono = "0.4"
 dirs = "6"
-url = "2"
-anyhow = "1"
-thiserror = "2"
-log = "0.4"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
-[target.'cfg(windows)'.dependencies]
-winreg = "0.55"
 
 [profile.release]
 codegen-units = 1

@@ -46,6 +46,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Stage bundled frpc
+        run: bash scripts/fetch-frpc.sh
       - run: npm run build
       - run: cargo test --manifest-path src-tauri/Cargo.toml
 
@@ -88,6 +90,14 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Stage bundled frpc
+        shell: bash
+        run: |
+          if [[ "${{ runner.os }}" == "macOS" ]]; then
+            bash scripts/fetch-frpc.sh x86_64-apple-darwin aarch64-apple-darwin
+          else
+            bash scripts/fetch-frpc.sh
+          fi
       - name: Build Tauri app
         shell: bash
         run: |
