@@ -48,6 +48,8 @@ jobs:
       - run: npm ci
       - name: Stage bundled frpc
         run: bash scripts/fetch-frpc.sh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - run: npm run build
       - run: cargo test --manifest-path src-tauri/Cargo.toml
 
@@ -98,6 +100,8 @@ jobs:
           else
             bash scripts/fetch-frpc.sh
           fi
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Build Tauri app
         shell: bash
         run: |

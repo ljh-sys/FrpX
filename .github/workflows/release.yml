@@ -83,6 +83,8 @@ jobs:
       - run: node scripts/set-version.mjs "${{ needs.prepare.outputs.numeric_version }}"
       - name: Stage bundled frpc
         run: bash scripts/fetch-frpc.sh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Build deb and rpm
         run: npm run tauri build -- --bundles deb,rpm
         env:
@@ -149,6 +151,8 @@ jobs:
       - run: node scripts/set-version.mjs "${{ needs.prepare.outputs.numeric_version }}"
       - name: Stage bundled frpc
         run: bash scripts/fetch-frpc.sh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Build bundles
         run: npm run tauri build -- --bundles nsis,msi
         env:
@@ -189,6 +193,8 @@ jobs:
       - run: node scripts/set-version.mjs "${{ needs.prepare.outputs.numeric_version }}"
       - name: Stage bundled frpc (universal)
         run: bash scripts/fetch-frpc.sh x86_64-apple-darwin aarch64-apple-darwin
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Build universal bundles
         run: npm run tauri build -- --target universal-apple-darwin --bundles app,dmg
         env:
